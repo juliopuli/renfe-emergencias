@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#830065"/>
+      <stop offset="100%" stop-color="#4A0039"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Train front silhouette -->
+  <rect x="136" y="100" width="240" height="248" rx="48" fill="#FFFFFF"/>
+  <rect x="168" y="142" width="176" height="92" rx="20" fill="#830065"/>
+  <!-- Emergency cross inside windshield -->
+  <rect x="242" y="162" width="28" height="52" rx="6" fill="#10B981"/>
+  <rect x="230" y="174" width="52" height="28" rx="6" fill="#10B981"/>
+  <!-- Headlights -->
+  <circle cx="192" cy="292" r="20" fill="#F59E0B"/>
+  <circle cx="320" cy="292" r="20" fill="#F59E0B"/>
+  <!-- Rails -->
+  <path d="M164 368 L128 424 M348 368 L384 424 M150 396 L362 396" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+</svg>

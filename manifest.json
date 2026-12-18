@@ -1,0 +1,19 @@
+{
+  "name": "Asistencia en Vía — Reparto Emergencias",
+  "short_name": "Asistencia Vía",
+  "description": "Aplicación móvil para registro rápido de reparto de suministros en emergencias ferroviarias",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#70005B",
+  "theme_color": "#70005B",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

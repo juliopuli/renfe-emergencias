@@ -1,0 +1,924 @@
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js';
+
+// ==================== STORAGE KEYS ====================
+const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';
+const STORAGE_OPERATOR_ALIAS = 'renfe_operator_alias_v1';
+const STORAGE_OFFLINE_QUEUE = 'renfe_offline_queue_v1';
+const STORAGE_SESSION_COUNTS = 'renfe_session_counts_v1';
+const STORAGE_ADMIN_PIN = 'renfe_admin_pin_session_v1';
+
+// ==================== STATE ====================
+const state = {
+  pinInput: '',
+  activeIntervention: loadJson(STORAGE_ACTIVE_INT, null),
+  operatorAlias: localStorage.getItem(STORAGE_OPERATOR_ALIAS) || '',
+  selectedPerson: null,
+  selectedProducts: new Set(),
+  offlineQueue: loadJson(STORAGE_OFFLINE_QUEUE, []),
+  sessionCounts: loadJson(STORAGE_SESSION_COUNTS, {}),
+  adminPin: sessionStorage.getItem(STORAGE_ADMIN_PIN) || '',
+  adminInterventions: [],
+  adminPollTimer: null,
+  syncInProgress: false,
+};
+
+// ==================== DOM REFS ====================
+const views = {
+  operatorPin: document.getElementById('view-operator-pin'),
+  operatorDist: document.getElementById('view-operator-distribute'),
+  adminLogin: document.getElementById('view-admin-login'),
+  adminDashboard: document.getElementById('view-admin-dashboard'),
+};
+
+const pinBoxes = Array.from(document.querySelectorAll('#pin-dots .pin-box'));
+const pinErrorEl = document.getElementById('pin-error');
+const btnJoinPin = document.getElementById('btn-join-pin');
+const operatorAliasInput = document.getElementById('operator-alias-input');
+
+const distScreenEl = document.querySelector('.dist-screen');
+const distPinBadge = document.getElementById('dist-pin-badge');
+const distTitle = document.getElementById('dist-title');
+const syncStatusPill = document.getElementById('sync-status-pill');
+const syncStatusText = document.getElementById('sync-status-text');
+const sessionCounterEl = document.getElementById('session-counter');
+const personGridEl = document.getElementById('person-grid');
+const productGridEl = document.getElementById('product-grid');
+const btnSaveDist = document.getElementById('btn-save-distribution');
+const btnSaveSub = document.getElementById('btn-save-sub');
+
+const adminLoginForm = document.getElementById('admin-login-form');
+const adminPinInput = document.getElementById('admin-pin-input');
+const adminLoginError = document.getElementById('admin-login-error');
+
+const createIntForm = document.getElementById('create-intervention-form');
+const createIntError = document.getElementById('create-int-error');
+const newPinBanner = document.getElementById('new-pin-banner');
+const revealTitle = document.getElementById('reveal-title');
+const revealPin = document.getElementById('reveal-pin');
+const interventionsListEl = document.getElementById('interventions-list');
+const adminLastSyncEl = document.getElementById('admin-last-sync');
+
+const detailModal = document.getElementById('detail-modal');
+const detailPinBadge = document.getElementById('detail-pin-badge');
+const detailModalTitle = document.getElementById('detail-modal-title');
+const detailModalBody = document.getElementById('detail-modal-body');
+
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+
+// ==================== SUPABASE RPC CLIENT ====================
+async function callRpc(fnName, params = {}, timeoutMs = 5500) {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fnName}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: SUPABASE_ANON_KEY,
+      },
+      body: JSON.stringify(params),
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : {};
+    if (!res.ok) {
+      throw new Error(data.message || data.error || `Error HTTP ${res.status}`);
+    }
+    return data;
+  } finally {
+    clearTimeout(id);
+  }
+}
+
+// ==================== UTILITIES ====================
+function loadJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (err) {
+    console.warn('Error saving to localStorage:', err);
+  }
+}
+
+function generateUUID() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function formatDateTime(iso) {
+  if (!iso) return '—';
+  try {
+    return new Intl.DateTimeFormat('es-ES', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+function formatTime(iso) {
+  if (!iso) return '—';
+  try {
+    return new Intl.DateTimeFormat('es-ES', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+function showToast(message, type = 'default', duration = 2200) {
+  toastEl.textContent = message;
+  toastEl.className = `toast ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.classList.add('hidden');
+  }, duration);
+}
+
+function vibrate(ms = 25) {
+  if (navigator.vibrate) {
+    try {
+      navigator.vibrate(ms);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function showView(viewName) {
+  Object.entries(views).forEach(([key, el]) => {
+    el.classList.toggle('active', key === viewName);
+  });
+
+  if (viewName === 'adminDashboard') {
+    startAdminPolling();
+  } else {
+    stopAdminPolling();
+  }
+}
+
+// ==================== VIEW 1: OPERATOR PIN ====================
+function renderPinBoxes() {
+  pinBoxes.forEach((box, idx) => {
+    const char = state.pinInput[idx] || '';
+    box.textContent = char;
+    box.classList.toggle('filled', Boolean(char));
+    box.classList.toggle('active-slot', idx === state.pinInput.length);
+  });
+  btnJoinPin.disabled = state.pinInput.length < 4;
+}
+
+function showPinError(msg) {
+  if (!msg) {
+    pinErrorEl.classList.add('hidden');
+    pinErrorEl.textContent = '';
+    return;
+  }
+  pinErrorEl.textContent = msg;
+  pinErrorEl.classList.remove('hidden');
+}
+
+function handleKeypadPress(key) {
+  showPinError('');
+  vibrate(15);
+
+  if (key === 'clear') {
+    state.pinInput = '';
+  } else if (key === 'back') {
+    state.pinInput = state.pinInput.slice(0, -1);
+  } else if (/^\d$/.test(key) && state.pinInput.length < 4) {
+    state.pinInput += key;
+  }
+
+  renderPinBoxes();
+}
+
+async function joinInterventionByPin() {
+  if (state.pinInput.length < 4) return;
+
+  btnJoinPin.disabled = true;
+  btnJoinPin.textContent = 'Comprobando PIN...';
+  showPinError('');
+
+  const alias = operatorAliasInput.value.trim();
+  state.operatorAlias = alias;
+  localStorage.setItem(STORAGE_OPERATOR_ALIAS, alias);
+
+  try {
+    const data = await callRpc('operator_join', { p_pin: state.pinInput }, 7000);
+    if (!data.ok) {
+      showPinError(data.error || 'PIN no válido');
+      vibrate(80);
+      return;
+    }
+
+    state.activeIntervention = data.intervention;
+    saveJson(STORAGE_ACTIVE_INT, state.activeIntervention);
+    state.pinInput = '';
+    renderPinBoxes();
+    openDistributionScreen();
+    showToast(`Conectado a PIN ${state.activeIntervention.pin}`, 'success');
+  } catch {
+    showPinError('Sin conexión con la nube. Comprueba tu cobertura e inténtalo de nuevo.');
+  } finally {
+    btnJoinPin.textContent = 'Entrar en intervención';
+    renderPinBoxes();
+  }
+}
+
+// ==================== VIEW 2: OPERATOR DISTRIBUTION ====================
+function buildDistributionGrids() {
+  personGridEl.innerHTML = PERSON_TYPES.map((p) => `
+    <button type="button" class="tile-btn ${p.colorClass}" data-person="${p.id}" role="radio" aria-checked="false">
+      <span class="tile-check" aria-hidden="true">✓</span>
+      <span class="tile-icon">${p.svg}</span>
+      <span class="tile-label">${p.label}</span>
+    </button>
+  `).join('');
+
+  productGridEl.innerHTML = PRODUCTS.map((prod) => `
+    <button type="button" class="tile-btn ${prod.colorClass} ${prod.wide ? 'tile-wide' : ''}" data-product="${prod.id}" aria-pressed="false">
+      <span class="tile-check" aria-hidden="true">✓</span>
+      <span class="tile-icon">${prod.svg}</span>
+      <span class="tile-label">${prod.label}</span>
+    </button>
+  `).join('');
+
+  personGridEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-person]');
+    if (!btn) return;
+    vibrate(18);
+    state.selectedPerson = btn.dataset.person;
+    updateDistributionUI();
+  });
+
+  productGridEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-product]');
+    if (!btn) return;
+    vibrate(18);
+    const id = btn.dataset.product;
+    if (state.selectedProducts.has(id)) {
+      state.selectedProducts.delete(id);
+    } else {
+      state.selectedProducts.add(id);
+    }
+    updateDistributionUI();
+  });
+}
+
+function openDistributionScreen() {
+  if (!state.activeIntervention) {
+    showView('operatorPin');
+    return;
+  }
+  distPinBadge.textContent = `PIN ${state.activeIntervention.pin}`;
+  distTitle.textContent = state.activeIntervention.title;
+  resetDistributionSelections();
+  updateSessionCounter();
+  updateSyncStatusUI();
+  showView('operatorDist');
+  syncOfflineQueue();
+}
+
+function resetDistributionSelections() {
+  state.selectedPerson = null;
+  state.selectedProducts.clear();
+  updateDistributionUI();
+}
+
+function updateDistributionUI() {
+  personGridEl.querySelectorAll('[data-person]').forEach((btn) => {
+    const isSel = btn.dataset.person === state.selectedPerson;
+    btn.classList.toggle('selected', isSel);
+    btn.setAttribute('aria-checked', String(isSel));
+  });
+
+  productGridEl.querySelectorAll('[data-product]').forEach((btn) => {
+    const isSel = state.selectedProducts.has(btn.dataset.product);
+    btn.classList.toggle('selected', isSel);
+    btn.setAttribute('aria-pressed', String(isSel));
+  });
+
+  const hasPerson = Boolean(state.selectedPerson);
+  const prodCount = state.selectedProducts.size;
+  const ready = hasPerson && prodCount > 0;
+
+  btnSaveDist.disabled = !ready;
+
+  if (ready) {
+    const prodNames = Array.from(state.selectedProducts).map((id) => PRODUCT_LABELS[id]);
+    btnSaveSub.textContent = `${PERSON_LABELS[state.selectedPerson]} · ${prodNames.join(', ')}`;
+  } else if (!hasPerson && prodCount === 0) {
+    btnSaveSub.textContent = 'Selecciona persona y productos';
+  } else if (!hasPerson) {
+    btnSaveSub.textContent = 'Falta seleccionar tipo de persona';
+  } else {
+    btnSaveSub.textContent = 'Selecciona al menos un producto';
+  }
+}
+
+function updateSessionCounter() {
+  if (!state.activeIntervention) return;
+  const count = state.sessionCounts[state.activeIntervention.pin] || 0;
+  sessionCounterEl.textContent = `${count} ${count === 1 ? 'registrado' : 'registrados'}`;
+}
+
+function updateSyncStatusUI() {
+  const pending = state.offlineQueue.length;
+  const online = navigator.onLine;
+
+  syncStatusPill.classList.remove('online', 'offline', 'pending');
+
+  if (!online) {
+    syncStatusPill.classList.add('offline');
+    syncStatusText.textContent = pending > 0 ? `Sin red (${pending} pend.)` : 'Sin cobertura';
+  } else if (pending > 0) {
+    syncStatusPill.classList.add('pending');
+    syncStatusText.textContent = `Sincronizando (${pending})...`;
+  } else {
+    syncStatusPill.classList.add('online');
+    syncStatusText.textContent = 'En línea';
+  }
+}
+
+async function handleSaveDistribution() {
+  if (!state.activeIntervention || !state.selectedPerson || state.selectedProducts.size === 0) {
+    return;
+  }
+
+  const personLabel = PERSON_LABELS[state.selectedPerson];
+  const selectedList = Array.from(state.selectedProducts);
+  const payload = {
+    client_uuid: generateUUID(),
+    pin: state.activeIntervention.pin,
+    operator_label: state.operatorAlias,
+    person_type: state.selectedPerson,
+    products: {
+      agua: state.selectedProducts.has('agua'),
+      barrita: state.selectedProducts.has('barrita'),
+      manta: state.selectedProducts.has('manta'),
+      toallitas: state.selectedProducts.has('toallitas'),
+      manta_sirius: state.selectedProducts.has('manta_sirius'),
+    },
+    recorded_at: new Date().toISOString(),
+  };
+
+  // Instant optimistic reset so operator can tap the next passenger immediately
+  const pin = state.activeIntervention.pin;
+  state.sessionCounts[pin] = (state.sessionCounts[pin] || 0) + 1;
+  saveJson(STORAGE_SESSION_COUNTS, state.sessionCounts);
+  updateSessionCounter();
+
+  resetDistributionSelections();
+  vibrate(35);
+
+  distScreenEl.classList.remove('just-saved');
+  void distScreenEl.offsetWidth;
+  distScreenEl.classList.add('just-saved');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  const shortSummary = `${personLabel} · ${selectedList.map((id) => PRODUCT_LABELS[id]).join(', ')}`;
+
+  if (!navigator.onLine) {
+    enqueueOffline(payload);
+    showToast(`Guardado local (sin red): ${shortSummary}`, 'warning', 2000);
+    return;
+  }
+
+  showToast(`✓ Guardado: ${shortSummary}`, 'success', 1700);
+
+  try {
+    const res = await callRpc('record_distributions_batch', { p_items: [payload] }, 4500);
+    const failedItem = (res.failed || [])[0];
+    if (failedItem) {
+      if (failedItem.status === 409) {
+        showToast(failedItem.error || 'La intervención ha sido cerrada por el gestor', 'warning', 3200);
+        return;
+      }
+      enqueueOffline(payload);
+    }
+  } catch {
+    enqueueOffline(payload);
+    showToast('Sin cobertura: guardado en cola local', 'warning', 2200);
+  }
+}
+
+function enqueueOffline(item) {
+  state.offlineQueue.push({ ...item, allow_closed_sync: true });
+  saveJson(STORAGE_OFFLINE_QUEUE, state.offlineQueue);
+  updateSyncStatusUI();
+}
+
+async function syncOfflineQueue(manual = false) {
+  updateSyncStatusUI();
+  if (state.syncInProgress || state.offlineQueue.length === 0 || !navigator.onLine) {
+    if (manual && state.offlineQueue.length === 0) {
+      showToast('Todo sincronizado con la nube', 'success', 1500);
+    }
+    return;
+  }
+
+  state.syncInProgress = true;
+  updateSyncStatusUI();
+
+  try {
+    const batch = state.offlineQueue.map((item) => ({ ...item, allow_closed_sync: true }));
+    const data = await callRpc('record_distributions_batch', { p_items: batch }, 7000);
+    const syncedSet = new Set(data.synced || []);
+    state.offlineQueue = state.offlineQueue.filter((item) => !syncedSet.has(item.client_uuid));
+    saveJson(STORAGE_OFFLINE_QUEUE, state.offlineQueue);
+    if (syncedSet.size > 0) {
+      showToast(`✓ ${syncedSet.size} registros sincronizados`, 'success', 2000);
+    }
+  } catch {
+    // Keep in queue for next retry
+  } finally {
+    state.syncInProgress = false;
+    updateSyncStatusUI();
+  }
+}
+
+// ==================== VIEW 3 & 4: ADMIN / GESTOR ====================
+async function openAdminArea() {
+  if (state.adminPin) {
+    try {
+      const data = await callRpc('admin_login', { p_admin_pin: state.adminPin }, 5000);
+      if (data.ok) {
+        showView('adminDashboard');
+        await loadAdminInterventions();
+        return;
+      }
+    } catch {
+      // fall through to login
+    }
+    state.adminPin = '';
+    sessionStorage.removeItem(STORAGE_ADMIN_PIN);
+  }
+  adminLoginError.classList.add('hidden');
+  adminPinInput.value = '';
+  showView('adminLogin');
+  setTimeout(() => adminPinInput.focus(), 80);
+}
+
+async function handleAdminLogin(e) {
+  e.preventDefault();
+  adminLoginError.classList.add('hidden');
+  const pin = adminPinInput.value.trim();
+  if (!pin) return;
+
+  try {
+    const data = await callRpc('admin_login', { p_admin_pin: pin }, 6000);
+    if (!data.ok) {
+      adminLoginError.textContent = data.error || 'PIN incorrecto';
+      adminLoginError.classList.remove('hidden');
+      return;
+    }
+
+    state.adminPin = pin;
+    sessionStorage.setItem(STORAGE_ADMIN_PIN, pin);
+    adminPinInput.value = '';
+    showView('adminDashboard');
+    await loadAdminInterventions();
+  } catch {
+    adminLoginError.textContent = 'Error de conexión con Supabase';
+    adminLoginError.classList.remove('hidden');
+  }
+}
+
+async function loadAdminInterventions(silent = false) {
+  if (!state.adminPin) return;
+  try {
+    const data = await callRpc('admin_list_interventions', { p_admin_pin: state.adminPin }, 6000);
+    if (!data.ok) {
+      if (data.status === 401) {
+        state.adminPin = '';
+        sessionStorage.removeItem(STORAGE_ADMIN_PIN);
+        showView('adminLogin');
+      }
+      return;
+    }
+
+    state.adminInterventions = data.interventions || [];
+    renderInterventionsList();
+    adminLastSyncEl.textContent = `Actualizado ${formatTime(new Date().toISOString())}`;
+  } catch {
+    if (!silent) {
+      showToast('No se pudieron actualizar las intervenciones', 'error');
+    }
+  }
+}
+
+function renderInterventionsList() {
+  if (state.adminInterventions.length === 0) {
+    interventionsListEl.innerHTML = `
+      <div class="empty-state">
+        <strong>Todavía no hay intervenciones registradas.</strong>
+        <p>Da de alta la primera arriba para obtener un PIN para los operadores.</p>
+      </div>
+    `;
+    return;
+  }
+
+  interventionsListEl.innerHTML = state.adminInterventions.map((intv) => {
+    const s = intv.stats;
+    const isClosed = intv.status === 'closed';
+    const metaParts = [];
+    if (intv.train_number) metaParts.push(`🚆 ${escapeHtml(intv.train_number)}`);
+    if (intv.location) metaParts.push(`📍 ${escapeHtml(intv.location)}`);
+    metaParts.push(`🕒 ${formatDateTime(intv.created_at)}`);
+
+    return `
+      <article class="int-card ${isClosed ? 'closed' : ''}" data-int-id="${intv.id}">
+        <div class="int-card-top">
+          <div class="int-title-group">
+            <h3>${escapeHtml(intv.title)}</h3>
+            <div class="int-meta">${metaParts.map((m) => `<span>${m}</span>`).join('')}</div>
+          </div>
+          <div class="int-pin-block">
+            <span class="int-pin-big" title="PIN para operadores">PIN ${escapeHtml(intv.pin)}</span>
+            <span class="status-badge ${isClosed ? 'closed' : 'active'}">
+              ${isClosed ? 'Cerrada' : 'Activa'}
+            </span>
+          </div>
+        </div>
+
+        <div class="stats-strip">
+          <div class="stat-box highlight">
+            <span class="stat-val">${s.total_personas}</span>
+            <span class="stat-lbl">Personas atendidas</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-val">${s.personas.hombre}</span>
+            <span class="stat-lbl">Hombres</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-val">${s.personas.mujer}</span>
+            <span class="stat-lbl">Mujeres</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-val">${s.personas.nino}</span>
+            <span class="stat-lbl">Niños</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-val">${s.personas.nina}</span>
+            <span class="stat-lbl">Niñas</span>
+          </div>
+        </div>
+
+        <div class="mini-chips">
+          <span class="mini-chip">💧 Agua: <strong>${s.productos.agua}</strong></span>
+          <span class="mini-chip">⚡ Barrita: <strong>${s.productos.barrita}</strong></span>
+          <span class="mini-chip">🧣 Manta: <strong>${s.productos.manta}</strong></span>
+          <span class="mini-chip">🧻 Toallitas: <strong>${s.productos.toallitas}</strong></span>
+          <span class="mini-chip">✨ Manta Sirius: <strong>${s.productos.manta_sirius}</strong></span>
+        </div>
+
+        <div class="int-actions">
+          <button type="button" class="btn-secondary" data-action="detail" data-id="${intv.id}">
+            Ver detalle en vivo
+          </button>
+          <button type="button" class="btn-secondary" data-action="copy" data-pin="${escapeHtml(intv.pin)}">
+            Copiar PIN
+          </button>
+          <button type="button" class="btn-secondary" data-action="toggle-status" data-id="${intv.id}" data-next="${isClosed ? 'active' : 'closed'}">
+            ${isClosed ? 'Reabrir intervención' : 'Cerrar intervención'}
+          </button>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+async function handleCreateIntervention(e) {
+  e.preventDefault();
+  createIntError.classList.add('hidden');
+
+  const title = document.getElementById('int-title').value.trim();
+  const train_number = document.getElementById('int-train').value.trim();
+  const location = document.getElementById('int-location').value.trim();
+  const notes = document.getElementById('int-notes').value.trim();
+
+  if (!title) {
+    createIntError.textContent = 'Escribe un título o descripción para la intervención';
+    createIntError.classList.remove('hidden');
+    return;
+  }
+
+  try {
+    const data = await callRpc('admin_create_intervention', {
+      p_admin_pin: state.adminPin,
+      p_title: title,
+      p_train_number: train_number,
+      p_location: location,
+      p_notes: notes,
+    }, 6000);
+
+    if (!data.ok) {
+      createIntError.textContent = data.error || 'Error al crear intervención';
+      createIntError.classList.remove('hidden');
+      return;
+    }
+
+    createIntForm.reset();
+    revealTitle.textContent = data.intervention.title;
+    revealPin.textContent = data.intervention.pin;
+    newPinBanner.classList.remove('hidden');
+    showToast(`Intervención creada · PIN ${data.intervention.pin}`, 'success', 3000);
+    await loadAdminInterventions();
+  } catch {
+    createIntError.textContent = 'Error de conexión con la nube';
+    createIntError.classList.remove('hidden');
+  }
+}
+
+async function openInterventionDetail(id) {
+  detailModalBody.innerHTML = '<p>Cargando datos en vivo...</p>';
+  detailModal.classList.remove('hidden');
+
+  try {
+    const data = await callRpc('admin_get_intervention_detail', {
+      p_admin_pin: state.adminPin,
+      p_id: id,
+    }, 6000);
+
+    if (!data.ok) {
+      detailModalBody.innerHTML = `<p class="inline-error">${escapeHtml(data.error || 'Error al cargar')}</p>`;
+      return;
+    }
+
+    const intv = data.intervention;
+    const dists = data.distributions || [];
+    const s = intv.stats;
+
+    detailPinBadge.textContent = `PIN ${intv.pin}`;
+    detailModalTitle.textContent = intv.title;
+
+    const rowsHtml = dists.length === 0
+      ? '<p class="section-hint">Aún no se han registrado entregas en esta intervención.</p>'
+      : `
+        <table class="log-table">
+          <thead>
+            <tr>
+              <th>Hora</th>
+              <th>Persona</th>
+              <th>Productos</th>
+              <th>Operador</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${dists.map((d) => {
+              const items = [];
+              if (d.agua) items.push('Agua');
+              if (d.barrita) items.push('Barrita');
+              if (d.manta) items.push('Manta');
+              if (d.toallitas) items.push('Toallitas');
+              if (d.manta_sirius) items.push('Manta Sirius');
+              return `
+                <tr>
+                  <td>${formatTime(d.recorded_at)}</td>
+                  <td><strong>${escapeHtml(PERSON_LABELS[d.person_type] || d.person_type)}</strong></td>
+                  <td>${escapeHtml(items.join(', '))}</td>
+                  <td>${escapeHtml(d.operator_label || '—')}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+
+    detailModalBody.innerHTML = `
+      <div class="int-meta">
+        ${intv.train_number ? `<span>🚆 ${escapeHtml(intv.train_number)}</span>` : ''}
+        ${intv.location ? `<span>📍 ${escapeHtml(intv.location)}</span>` : ''}
+        <span>🕒 Alta: ${formatDateTime(intv.created_at)}</span>
+        ${intv.closed_at ? `<span>🔒 Cierre: ${formatDateTime(intv.closed_at)}</span>` : ''}
+      </div>
+      ${intv.notes ? `<p style="margin:0;color:var(--text-muted);font-size:0.9rem;">📝 ${escapeHtml(intv.notes)}</p>` : ''}
+
+      <div class="stats-strip">
+        <div class="stat-box highlight"><span class="stat-val">${s.total_personas}</span><span class="stat-lbl">Total personas</span></div>
+        <div class="stat-box"><span class="stat-val">${s.personas.hombre}</span><span class="stat-lbl">Hombres</span></div>
+        <div class="stat-box"><span class="stat-val">${s.personas.mujer}</span><span class="stat-lbl">Mujeres</span></div>
+        <div class="stat-box"><span class="stat-val">${s.personas.nino}</span><span class="stat-lbl">Niños</span></div>
+        <div class="stat-box"><span class="stat-val">${s.personas.nina}</span><span class="stat-lbl">Niñas</span></div>
+      </div>
+
+      <div class="mini-chips">
+        <span class="mini-chip">💧 Agua: <strong>${s.productos.agua}</strong></span>
+        <span class="mini-chip">⚡ Barrita energética: <strong>${s.productos.barrita}</strong></span>
+        <span class="mini-chip">🧣 Manta: <strong>${s.productos.manta}</strong></span>
+        <span class="mini-chip">🧻 Toallitas refrescantes: <strong>${s.productos.toallitas}</strong></span>
+        <span class="mini-chip">✨ Manta Sirius: <strong>${s.productos.manta_sirius}</strong></span>
+      </div>
+
+      <div class="report-placeholder">
+        <strong>Informe final:</strong> esta sección quedará lista para generar el informe completo (PDF / Excel / resumen personalizado) con los campos y formato que me indiques a continuación.
+      </div>
+
+      <div>
+        <h3 style="margin:0 0 8px;font-size:0.98rem;">Últimos registros (${dists.length})</h3>
+        ${rowsHtml}
+      </div>
+    `;
+  } catch {
+    detailModalBody.innerHTML = '<p class="inline-error">Error de conexión al cargar el detalle</p>';
+  }
+}
+
+async function toggleInterventionStatus(id, nextStatus) {
+  try {
+    const data = await callRpc('admin_set_intervention_status', {
+      p_admin_pin: state.adminPin,
+      p_id: id,
+      p_status: nextStatus,
+    }, 6000);
+    if (data.ok) {
+      showToast(nextStatus === 'closed' ? 'Intervención cerrada' : 'Intervención reabierta', 'success');
+      await loadAdminInterventions();
+    }
+  } catch {
+    showToast('Error al cambiar estado', 'error');
+  }
+}
+
+function startAdminPolling() {
+  stopAdminPolling();
+  state.adminPollTimer = setInterval(() => {
+    loadAdminInterventions(true);
+  }, 5000);
+}
+
+function stopAdminPolling() {
+  if (state.adminPollTimer) {
+    clearInterval(state.adminPollTimer);
+    state.adminPollTimer = null;
+  }
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(`PIN ${text} copiado`, 'success', 1600);
+  } catch {
+    showToast(`PIN: ${text}`, 'default', 2200);
+  }
+}
+
+// ==================== EVENT WIRING ====================
+function bindEvents() {
+  document.querySelector('.keypad').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-key]');
+    if (!btn) return;
+    handleKeypadPress(btn.dataset.key);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (!views.operatorPin.classList.contains('active')) return;
+    if (document.activeElement === operatorAliasInput) return;
+
+    if (/^\d$/.test(e.key)) {
+      e.preventDefault();
+      handleKeypadPress(e.key);
+    } else if (e.key === 'Backspace') {
+      e.preventDefault();
+      handleKeypadPress('back');
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      handleKeypadPress('clear');
+    } else if (e.key === 'Enter' && state.pinInput.length >= 4) {
+      e.preventDefault();
+      joinInterventionByPin();
+    }
+  });
+
+  btnJoinPin.addEventListener('click', joinInterventionByPin);
+
+  btnSaveDist.addEventListener('click', handleSaveDistribution);
+  syncStatusPill.addEventListener('click', () => syncOfflineQueue(true));
+
+  document.getElementById('btn-exit-intervention').addEventListener('click', () => {
+    state.activeIntervention = null;
+    localStorage.removeItem(STORAGE_ACTIVE_INT);
+    resetDistributionSelections();
+    showView('operatorPin');
+  });
+
+  document.getElementById('btn-goto-admin').addEventListener('click', openAdminArea);
+  document.getElementById('btn-back-to-operator').addEventListener('click', () => {
+    if (state.activeIntervention) {
+      openDistributionScreen();
+    } else {
+      showView('operatorPin');
+    }
+  });
+
+  document.getElementById('btn-admin-to-operator').addEventListener('click', () => {
+    if (state.activeIntervention) {
+      openDistributionScreen();
+    } else {
+      showView('operatorPin');
+    }
+  });
+
+  document.getElementById('btn-admin-logout').addEventListener('click', () => {
+    state.adminPin = '';
+    sessionStorage.removeItem(STORAGE_ADMIN_PIN);
+    showView('operatorPin');
+    showToast('Sesión de gestor cerrada');
+  });
+
+  document.getElementById('btn-admin-refresh').addEventListener('click', () => loadAdminInterventions(false));
+
+  adminLoginForm.addEventListener('submit', handleAdminLogin);
+  createIntForm.addEventListener('submit', handleCreateIntervention);
+
+  document.getElementById('btn-copy-pin').addEventListener('click', () => copyText(revealPin.textContent.trim()));
+  document.getElementById('btn-close-reveal').addEventListener('click', () => newPinBanner.classList.add('hidden'));
+
+  interventionsListEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    if (action === 'detail') {
+      openInterventionDetail(Number(btn.dataset.id));
+    } else if (action === 'copy') {
+      copyText(btn.dataset.pin);
+    } else if (action === 'toggle-status') {
+      toggleInterventionStatus(Number(btn.dataset.id), btn.dataset.next);
+    }
+  });
+
+  document.getElementById('btn-close-detail').addEventListener('click', () => detailModal.classList.add('hidden'));
+  detailModal.addEventListener('click', (e) => {
+    if (e.target === detailModal) detailModal.classList.add('hidden');
+  });
+
+  window.addEventListener('online', () => {
+    updateSyncStatusUI();
+    syncOfflineQueue();
+  });
+  window.addEventListener('offline', updateSyncStatusUI);
+
+  setInterval(() => {
+    if (state.offlineQueue.length > 0 && navigator.onLine) {
+      syncOfflineQueue();
+    }
+  }, 12000);
+}
+
+// ==================== PWA SERVICE WORKER ====================
+function registerServiceWorker() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('Service worker registration failed:', err);
+    });
+  }
+}
+
+// ==================== BOOTSTRAP ====================
+function init() {
+  operatorAliasInput.value = state.operatorAlias;
+  buildDistributionGrids();
+  renderPinBoxes();
+  bindEvents();
+  registerServiceWorker();
+
+  if (state.activeIntervention) {
+    openDistributionScreen();
+  } else {
+    showView('operatorPin');
+  }
+}
+
+init();

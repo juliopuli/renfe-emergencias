@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#70005B" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Asistencia en Vía — Reparto Emergencias</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- ==================== VIEW 1: OPERATOR PIN ENTRY ==================== -->
+    <section id="view-operator-pin" class="view active" aria-label="Acceso de operador por PIN">
+      <div class="pin-screen">
+        <header class="brand-header">
+          <div class="brand-badge">
+            <img src="./icon.svg" alt="" class="brand-logo" />
+            <div>
+              <h1>Asistencia en Vía</h1>
+              <p class="subtitle">Reparto de emergencias</p>
+            </div>
+          </div>
+          <button id="btn-goto-admin" class="btn-ghost-sm" type="button">
+            Gestor
+          </button>
+        </header>
+
+        <main class="pin-card">
+          <div class="pin-prompt">
+            <span class="pill-tag">Operador</span>
+            <h2>Introduce el PIN de la intervención</h2>
+            <p>Te lo facilitará el gestor de la emergencia</p>
+          </div>
+
+          <div id="pin-dots" class="pin-dots" aria-live="polite" aria-label="PIN introducido">
+            <span class="pin-box" data-idx="0"></span>
+            <span class="pin-box" data-idx="1"></span>
+            <span class="pin-box" data-idx="2"></span>
+            <span class="pin-box" data-idx="3"></span>
+          </div>
+
+          <div id="pin-error" class="inline-error hidden" role="alert"></div>
+
+          <div class="keypad" role="group" aria-label="Teclado numérico">
+            <button type="button" class="key-btn" data-key="1">1</button>
+            <button type="button" class="key-btn" data-key="2">2</button>
+            <button type="button" class="key-btn" data-key="3">3</button>
+            <button type="button" class="key-btn" data-key="4">4</button>
+            <button type="button" class="key-btn" data-key="5">5</button>
+            <button type="button" class="key-btn" data-key="6">6</button>
+            <button type="button" class="key-btn" data-key="7">7</button>
+            <button type="button" class="key-btn" data-key="8">8</button>
+            <button type="button" class="key-btn" data-key="9">9</button>
+            <button type="button" class="key-btn key-action" data-key="clear" aria-label="Borrar todo">C</button>
+            <button type="button" class="key-btn" data-key="0">0</button>
+            <button type="button" class="key-btn key-action" data-key="back" aria-label="Borrar último">⌫</button>
+          </div>
+
+          <div class="operator-alias-row">
+            <label for="operator-alias-input">Tu nombre o equipo (opcional)</label>
+            <input
+              id="operator-alias-input"
+              type="text"
+              maxlength="40"
+              placeholder="Ej: Equipo 1, Ana..."
+              autocomplete="name"
+            />
+          </div>
+
+          <button id="btn-join-pin" class="btn-primary btn-lg" type="button" disabled>
+            Entrar en intervención
+          </button>
+        </main>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: OPERATOR DISTRIBUTION ==================== -->
+    <section id="view-operator-distribute" class="view" aria-label="Pantalla de reparto">
+      <div class="dist-screen">
+        <header class="dist-topbar">
+          <div class="dist-info">
+            <div class="dist-title-row">
+              <span id="dist-pin-badge" class="pin-mini-badge">PIN ----</span>
+              <span id="dist-title" class="dist-title">Intervención</span>
+            </div>
+            <div class="dist-meta-row">
+              <button id="sync-status-pill" class="status-pill online" type="button" title="Estado de conexión y sincronización">
+                <span class="status-dot"></span>
+                <span id="sync-status-text">En línea</span>
+              </button>
+              <span id="session-counter" class="counter-pill">0 registrados</span>
+            </div>
+          </div>
+          <button id="btn-exit-intervention" class="btn-exit" type="button">Salir</button>
+        </header>
+
+        <main class="dist-main">
+          <div class="section-block">
+            <div class="section-head">
+              <h2>1. Persona atendida</h2>
+              <span class="section-hint">Elige una</span>
+            </div>
+            <div id="person-grid" class="person-grid" role="radiogroup" aria-label="Tipo de persona"></div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-head">
+              <h2>2. Productos entregados</h2>
+              <span class="section-hint">Marca uno o varios</span>
+            </div>
+            <div id="product-grid" class="product-grid" role="group" aria-label="Productos entregados"></div>
+          </div>
+        </main>
+
+        <footer class="dist-footer">
+          <button id="btn-save-distribution" class="btn-save" type="button" disabled>
+            <span class="btn-save-main">GRABAR</span>
+            <span id="btn-save-sub" class="btn-save-sub">Selecciona persona y productos</span>
+          </button>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: ADMIN LOGIN ==================== -->
+    <section id="view-admin-login" class="view" aria-label="Acceso de gestor">
+      <div class="admin-login-screen">
+        <header class="simple-topbar">
+          <button id="btn-back-to-operator" class="btn-ghost-sm" type="button">← Operador</button>
+          <span class="topbar-label">Acceso Gestor</span>
+        </header>
+
+        <main class="card admin-login-card">
+          <div class="pin-prompt">
+            <span class="pill-tag pill-admin">Gestor / Administrador</span>
+            <h2>Panel de control</h2>
+            <p>Introduce la clave de administrador para gestionar intervenciones</p>
+          </div>
+
+          <form id="admin-login-form" class="stack-md">
+            <div class="field">
+              <label for="admin-pin-input">Clave / PIN de gestor</label>
+              <input
+                id="admin-pin-input"
+                type="password"
+                inputmode="numeric"
+                autocomplete="current-password"
+                placeholder="Introduce el PIN de gestor"
+                required
+              />
+            </div>
+            <div id="admin-login-error" class="inline-error hidden" role="alert"></div>
+            <button type="submit" class="btn-primary btn-lg">Entrar al panel</button>
+          </form>
+        </main>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: ADMIN DASHBOARD ==================== -->
+    <section id="view-admin-dashboard" class="view" aria-label="Panel de gestor">
+      <div class="admin-screen">
+        <header class="admin-topbar">
+          <div class="brand-badge">
+            <img src="./icon.svg" alt="" class="brand-logo-sm" />
+            <div>
+              <h1>Panel de Gestor</h1>
+              <p class="subtitle">Emergencias en vía · Nube</p>
+            </div>
+          </div>
+          <div class="admin-topbar-actions">
+            <button id="btn-admin-refresh" class="btn-ghost-sm" type="button" title="Actualizar datos">↻ Actualizar</button>
+            <button id="btn-admin-to-operator" class="btn-ghost-sm" type="button">Operador</button>
+            <button id="btn-admin-logout" class="btn-danger-ghost-sm" type="button">Salir</button>
+          </div>
+        </header>
+
+        <main class="admin-content">
+          <section class="card create-card">
+            <div class="card-head">
+              <h2>Alta de nueva intervención</h2>
+              <span class="section-hint">Genera un PIN automático para los operadores</span>
+            </div>
+            <form id="create-intervention-form" class="create-form">
+              <div class="form-grid">
+                <div class="field field-full">
+                  <label for="int-title">Incidencia / Título *</label>
+                  <input id="int-title" type="text" required placeholder="Ej: AVE 02142 detenido en PK 142,5" />
+                </div>
+                <div class="field">
+                  <label for="int-train">Nº de tren / servicio</label>
+                  <input id="int-train" type="text" placeholder="Ej: AVE 02142" />
+                </div>
+                <div class="field">
+                  <label for="int-location">Ubicación / PK</label>
+                  <input id="int-location" type="text" placeholder="Ej: PK 142,5 Madrid-Sevilla" />
+                </div>
+                <div class="field field-full">
+                  <label for="int-notes">Observaciones iniciales</label>
+                  <input id="int-notes" type="text" placeholder="Ej: Sin tensión en catenaria, aprox. 280 viajeros" />
+                </div>
+              </div>
+              <div id="create-int-error" class="inline-error hidden" role="alert"></div>
+              <button type="submit" class="btn-primary">Crear intervención y generar PIN</button>
+            </form>
+          </section>
+
+          <section id="new-pin-banner" class="pin-reveal-card hidden" aria-live="polite">
+            <div class="pin-reveal-top">
+              <div>
+                <span class="pill-tag pill-success">Intervención creada</span>
+                <h3 id="reveal-title">---</h3>
+              </div>
+              <button id="btn-close-reveal" class="btn-ghost-sm" type="button">✕</button>
+            </div>
+            <p class="pin-reveal-hint">Comparte este PIN con los operadores en vía:</p>
+            <div class="pin-reveal-code-row">
+              <div id="reveal-pin" class="pin-reveal-code">0000</div>
+              <button id="btn-copy-pin" class="btn-primary" type="button">Copiar PIN</button>
+            </div>
+          </section>
+
+          <section class="interventions-section">
+            <div class="section-head">
+              <h2>Intervenciones</h2>
+              <span id="admin-last-sync" class="section-hint">Actualizado ahora</span>
+            </div>
+            <div id="interventions-list" class="interventions-list"></div>
+          </section>
+        </main>
+      </div>
+    </section>
+
+    <!-- ==================== MODAL: INTERVENTION DETAIL ==================== -->
+    <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
+      <div class="modal-sheet">
+        <header class="modal-header">
+          <div>
+            <span id="detail-pin-badge" class="pin-mini-badge">PIN ----</span>
+            <h2 id="detail-modal-title">Detalle de intervención</h2>
+          </div>
+          <button id="btn-close-detail" class="btn-ghost-sm" type="button">✕ Cerrar</button>
+        </header>
+        <div id="detail-modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
