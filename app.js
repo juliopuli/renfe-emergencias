@@ -128,6 +128,9 @@ const detailPinBadge = document.getElementById('detail-pin-badge');
 const detailModalTitle = document.getElementById('detail-modal-title');
 const detailModalBody = document.getElementById('detail-modal-body');
 
+let activeDetailId = null;
+let detailPollTimer = null;
+
 const closeReportModal = document.getElementById('close-report-modal');
 const closeModalBadge = document.getElementById('close-modal-badge');
 const closeModalTitle = document.getElementById('close-modal-title');
@@ -1086,26 +1089,59 @@ async function handleCreateIntervention(e) {
   }
 }
 
+function stopDetailPolling() {
+  if (detailPollTimer) {
+    clearInterval(detailPollTimer);
+    detailPollTimer = null;
+  }
+  activeDetailId = null;
+}
+
+function closeInterventionDetail() {
+  stopDetailPolling();
+  detailModal.classList.add('hidden');
+}
+
 async function openInterventionDetail(id) {
+  stopDetailPolling();
+  activeDetailId = id;
   detailModalBody.innerHTML = '<p>Cargando datos en vivo...</p>';
   detailModal.classList.remove('hidden');
 
+  await refreshInterventionDetail(id, false);
+
+  detailPollTimer = setInterval(() => {
+    if (activeDetailId === id && !detailModal.classList.contains('hidden')) {
+      refreshInterventionDetail(id, true);
+    } else {
+      stopDetailPolling();
+    }
+  }, 3000);
+}
+
+async function refreshInterventionDetail(id, silent = false) {
   try {
     const data = await callRpc('admin_get_intervention_detail', {
       p_admin_pin: state.adminPin,
       p_id: id,
     }, 6000);
 
+    // Si el usuario ya cerró el modal o abrió otra intervención, ignorar respuesta tardía
+    if (activeDetailId !== id) return;
+
     if (!data.ok) {
-      detailModalBody.innerHTML = `<p class="inline-error">${escapeHtml(data.error || 'Error al cargar')}</p>`;
+      if (!silent) {
+        detailModalBody.innerHTML = `<p class="inline-error">${escapeHtml(data.error || 'Error al cargar')}</p>`;
+      }
       return;
     }
 
     const intv = data.intervention;
     const dists = data.distributions || [];
     const s = intv.stats;
+    const prevScroll = detailModalBody.scrollTop;
 
-    detailPinBadge.textContent = `PIN ${intv.pin}`;
+    detailPinBadge.textContent = `PIN ${intv.pin} · 🟢 En vivo (${formatTime(new Date().toISOString())})`;
     detailModalTitle.textContent = intv.title;
 
     const rowsHtml = dists.length === 0
@@ -1143,8 +1179,9 @@ async function openInterventionDetail(id) {
 
     detailModalBody.innerHTML = `
       <div class="int-meta">
+        ${intv.province ? `<span>🏛️ ${escapeHtml(intv.province)}</span>` : ''}
         ${intv.train_number ? `<span>🚆 ${escapeHtml(intv.train_number)}</span>` : ''}
-        ${intv.location ? `<span>📍 ${escapeHtml(intv.location)}</span>` : ''}
+        ${intv.location && intv.location !== intv.title ? `<span>📍 ${escapeHtml(intv.location)}</span>` : ''}
         <span>🕒 Alta: ${formatDateTime(intv.created_at)}</span>
         ${intv.closed_at ? `<span>🔒 Cierre: ${formatDateTime(intv.closed_at)}</span>` : ''}
       </div>
@@ -1171,8 +1208,14 @@ async function openInterventionDetail(id) {
         ${rowsHtml}
       </div>
     `;
+
+    if (silent) {
+      detailModalBody.scrollTop = prevScroll;
+    }
   } catch {
-    detailModalBody.innerHTML = '<p class="inline-error">Error de conexión al cargar el detalle</p>';
+    if (!silent) {
+      detailModalBody.innerHTML = '<p class="inline-error">Error de conexión al cargar el detalle</p>';
+    }
   }
 }
 
@@ -1595,9 +1638,9 @@ function bindEvents() {
     activeEditIntervention = null;
   });
 
-  document.getElementById('btn-close-detail').addEventListener('click', () => detailModal.classList.add('hidden'));
+  document.getElementById('btn-close-detail').addEventListener('click', closeInterventionDetail);
   detailModal.addEventListener('click', (e) => {
-    if (e.target === detailModal) detailModal.classList.add('hidden');
+    if (e.target === detailModal) closeInterventionDetail();
   });
 
   closeReportForm.addEventListener('submit', handleCloseReportSubmit);
