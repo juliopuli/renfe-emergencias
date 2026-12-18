@@ -1,4 +1,4 @@
-const CACHE_NAME = 'renfe-emergencias-cloud-v14';
+const CACHE_NAME = 'renfe-emergencias-cloud-v15';
 const APP_SHELL = [
   './',
   './index.html',

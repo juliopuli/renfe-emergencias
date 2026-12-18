@@ -6,6 +6,7 @@ import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateIntervent
 const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';
 const STORAGE_OPERATOR_ALIAS = 'renfe_operator_alias_v1';
 const STORAGE_OFFLINE_QUEUE = 'renfe_offline_queue_v1';
+const STORAGE_INVALID_PIN_ITEMS = 'renfe_invalid_pin_items_v1';
 const STORAGE_SESSION_COUNTS = 'renfe_session_counts_v1';
 const STORAGE_ADMIN_PIN = 'renfe_admin_pin_session_v1';
 
@@ -17,6 +18,7 @@ const state = {
   selectedPerson: null,
   selectedProducts: new Set(),
   offlineQueue: loadJson(STORAGE_OFFLINE_QUEUE, []),
+  invalidPinItems: loadJson(STORAGE_INVALID_PIN_ITEMS, []),
   sessionCounts: loadJson(STORAGE_SESSION_COUNTS, {}),
   adminPin: sessionStorage.getItem(STORAGE_ADMIN_PIN) || '',
   adminUser: null, // { id, name, role, province }
@@ -148,6 +150,10 @@ const b42Error = document.getElementById('b42-error');
 const btnSubmitB42 = document.getElementById('btn-submit-b42');
 
 let activeCloseContext = null; // { intervention, mode: 'close' | 'report', bloque1 }
+
+const invalidPinModal = document.getElementById('invalid-pin-modal');
+const invalidPinBadge = document.getElementById('invalid-pin-badge');
+const invalidPinBody = document.getElementById('invalid-pin-body');
 
 const toastEl = document.getElementById('toast');
 let toastTimer = null;
@@ -331,26 +337,50 @@ function handleWelcomeSubmit(e) {
 async function joinInterventionByPin() {
   if (state.pinInput.length < 4) return;
 
+  const enteredPin = state.pinInput;
   btnJoinPin.disabled = true;
   btnJoinPin.textContent = 'Comprobando PIN...';
   showPinError('');
 
+  const enterOfflineMode = () => {
+    state.activeIntervention = {
+      id: null,
+      pin: enteredPin,
+      title: 'Intervención (sin cobertura)',
+      status: 'active',
+      offline_unverified: true,
+    };
+    saveJson(STORAGE_ACTIVE_INT, state.activeIntervention);
+    state.pinInput = '';
+    renderPinBoxes();
+    openDistributionScreen();
+    showToast(`Sin cobertura: trabajando en local con PIN ${enteredPin}`, 'warning', 3200);
+  };
+
+  if (!navigator.onLine) {
+    enterOfflineMode();
+    btnJoinPin.textContent = 'Entrar en intervención';
+    renderPinBoxes();
+    return;
+  }
+
   try {
-    const data = await callRpc('operator_join', { p_pin: state.pinInput }, 7000);
+    const data = await callRpc('operator_join', { p_pin: enteredPin }, 5500);
     if (!data.ok) {
       showPinError(data.error || 'PIN no válido');
       vibrate(80);
       return;
     }
 
-    state.activeIntervention = data.intervention;
+    state.activeIntervention = { ...data.intervention, offline_unverified: false };
     saveJson(STORAGE_ACTIVE_INT, state.activeIntervention);
     state.pinInput = '';
     renderPinBoxes();
     openDistributionScreen();
     showToast(`Conectado a PIN ${state.activeIntervention.pin}`, 'success');
   } catch {
-    showPinError('Sin conexión con la nube. Comprueba tu cobertura e inténtalo de nuevo.');
+    // Error de red o sin cobertura real: permitir entrar y guardar en local
+    enterOfflineMode();
   } finally {
     btnJoinPin.textContent = 'Entrar en intervención';
     renderPinBoxes();
@@ -456,11 +486,15 @@ function updateSessionCounter() {
 
 function updateSyncStatusUI() {
   const pending = state.offlineQueue.length;
+  const invalidCount = state.invalidPinItems.length;
   const online = navigator.onLine;
 
   syncStatusPill.classList.remove('online', 'offline', 'pending');
 
-  if (!online) {
+  if (invalidCount > 0) {
+    syncStatusPill.classList.add('offline');
+    syncStatusText.textContent = `⚠️ PIN erróneo (${invalidCount})`;
+  } else if (!online) {
     syncStatusPill.classList.add('offline');
     syncStatusText.textContent = pending > 0 ? `Sin red (${pending} pend.)` : 'Sin cobertura';
   } else if (pending > 0) {
@@ -522,6 +556,11 @@ async function handleSaveDistribution() {
     const res = await callRpc('record_distributions_batch', { p_items: [payload] }, 4500);
     const failedItem = (res.failed || [])[0];
     if (failedItem) {
+      if (failedItem.status === 404) {
+        addInvalidPinItems([payload]);
+        openInvalidPinModal(payload.pin);
+        return;
+      }
       if (failedItem.status === 409) {
         showToast(failedItem.error || 'La intervención ha sido cerrada por el gestor', 'warning', 3200);
         return;
@@ -540,10 +579,238 @@ function enqueueOffline(item) {
   updateSyncStatusUI();
 }
 
+function addInvalidPinItems(items) {
+  const existingUuids = new Set(state.invalidPinItems.map((i) => i.client_uuid));
+  for (const it of items) {
+    if (!existingUuids.has(it.client_uuid)) {
+      state.invalidPinItems.push(it);
+      existingUuids.add(it.client_uuid);
+    }
+  }
+  saveJson(STORAGE_INVALID_PIN_ITEMS, state.invalidPinItems);
+  updateSyncStatusUI();
+}
+
+function summarizeItems(items) {
+  const s = {
+    total: items.length,
+    hombre: 0,
+    mujer: 0,
+    nino: 0,
+    nina: 0,
+    agua: 0,
+    barrita: 0,
+    manta: 0,
+    toallitas: 0,
+    manta_sirius: 0,
+  };
+  for (const it of items) {
+    if (s[it.person_type] !== undefined) s[it.person_type]++;
+    const pr = it.products || {};
+    if (pr.agua) s.agua++;
+    if (pr.barrita) s.barrita++;
+    if (pr.manta) s.manta++;
+    if (pr.toallitas) s.toallitas++;
+    if (pr.manta_sirius) s.manta_sirius++;
+  }
+  return s;
+}
+
+function openInvalidPinModal(targetPin = null) {
+  const items = targetPin
+    ? state.invalidPinItems.filter((i) => i.pin === targetPin)
+    : state.invalidPinItems;
+
+  const wrongPin = targetPin || items[0]?.pin || state.activeIntervention?.pin || '----';
+  const s = summarizeItems(items);
+
+  invalidPinBadge.textContent = `PIN introducido: ${wrongPin}`;
+
+  const rowsHtml = items.length === 0
+    ? '<p class="section-hint">No había entregas registradas con este PIN.</p>'
+    : `
+      <table class="log-table">
+        <thead>
+          <tr>
+            <th>Hora</th>
+            <th>Persona</th>
+            <th>Productos entregados</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${items.map((it) => {
+            const pr = it.products || {};
+            const prods = [];
+            if (pr.agua) prods.push('Agua');
+            if (pr.barrita) prods.push('Barrita');
+            if (pr.manta) prods.push('Manta');
+            if (pr.toallitas) prods.push('Toallitas');
+            if (pr.manta_sirius) prods.push('Manta Sirius');
+            return `
+              <tr>
+                <td>${formatTime(it.recorded_at)}</td>
+                <td><strong>${escapeHtml(PERSON_LABELS[it.person_type] || it.person_type)}</strong></td>
+                <td>${escapeHtml(prods.join(', '))}</td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    `;
+
+  invalidPinBody.innerHTML = `
+    <div class="inline-error" style="text-align:left;">
+      El <strong>PIN ${escapeHtml(wrongPin)}</strong> que introdujiste sin cobertura no corresponde a ninguna intervención activa.
+      <strong>Contacte con un gestor</strong> para verificar el PIN correcto. Tus registros están a salvo en el dispositivo.
+    </div>
+
+    <div class="stats-strip">
+      <div class="stat-box highlight"><span class="stat-val">${s.total}</span><span class="stat-lbl">Personas atendidas</span></div>
+      <div class="stat-box"><span class="stat-val">${s.hombre}</span><span class="stat-lbl">Hombres</span></div>
+      <div class="stat-box"><span class="stat-val">${s.mujer}</span><span class="stat-lbl">Mujeres</span></div>
+      <div class="stat-box"><span class="stat-val">${s.nino}</span><span class="stat-lbl">Niños</span></div>
+      <div class="stat-box"><span class="stat-val">${s.nina}</span><span class="stat-lbl">Niñas</span></div>
+    </div>
+
+    <div class="mini-chips">
+      <span class="mini-chip">💧 Agua: <strong>${s.agua}</strong></span>
+      <span class="mini-chip">⚡ Barrita: <strong>${s.barrita}</strong></span>
+      <span class="mini-chip">🧣 Manta: <strong>${s.manta}</strong></span>
+      <span class="mini-chip">🧻 Toallitas: <strong>${s.toallitas}</strong></span>
+      <span class="mini-chip">✨ Manta Sirius: <strong>${s.manta_sirius}</strong></span>
+    </div>
+
+    ${items.length > 0 ? `
+      <form id="fix-pin-resend-form" class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+        <div class="field">
+          <label for="fix-pin-input">¿Ya tienes el PIN correcto del gestor? Introdúcelo para subir estas ${s.total} entregas:</label>
+          <input id="fix-pin-input" type="text" inputmode="numeric" maxlength="6" placeholder="PIN correcto de 4 dígitos" required />
+        </div>
+        <div id="fix-pin-error" class="inline-error hidden"></div>
+        <button type="submit" class="btn-primary">Subir entregas con el PIN correcto</button>
+      </form>
+    ` : ''}
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button type="button" id="btn-copy-invalid-summary" class="btn-secondary">📋 Copiar resumen</button>
+      ${items.length > 0 ? '<button type="button" id="btn-discard-invalid" class="btn-danger-sm">Descartar registros</button>' : ''}
+    </div>
+
+    <div>
+      <h3 style="margin:0 0 8px;font-size:0.96rem;">Detalle de entregas registradas (${items.length})</h3>
+      ${rowsHtml}
+    </div>
+  `;
+
+  const copyBtn = document.getElementById('btn-copy-invalid-summary');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', () => {
+      const txt = [
+        `REPARTO SIN COBERTURA - PIN ERRÓNEO: ${wrongPin}`,
+        `Operador: ${state.operatorAlias || 'Sin nombre'}`,
+        `Personas atendidas: ${s.total} (Hombres: ${s.hombre}, Mujeres: ${s.mujer}, Niños: ${s.nino}, Niñas: ${s.nina})`,
+        `Productos: Agua ${s.agua}, Barrita ${s.barrita}, Manta ${s.manta}, Toallitas ${s.toallitas}, Manta Sirius ${s.manta_sirius}`,
+      ].join('\n');
+      copyText(txt);
+    });
+  }
+
+  const discardBtn = document.getElementById('btn-discard-invalid');
+  if (discardBtn) {
+    discardBtn.addEventListener('click', () => {
+      if (!window.confirm(`¿Seguro que quieres descartar estas ${items.length} entregas del PIN ${wrongPin}?`)) return;
+      const toRemove = new Set(items.map((i) => i.client_uuid));
+      state.invalidPinItems = state.invalidPinItems.filter((i) => !toRemove.has(i.client_uuid));
+      saveJson(STORAGE_INVALID_PIN_ITEMS, state.invalidPinItems);
+      invalidPinModal.classList.add('hidden');
+      updateSyncStatusUI();
+      showToast('Registros descartados');
+    });
+  }
+
+  const fixForm = document.getElementById('fix-pin-resend-form');
+  if (fixForm) {
+    fixForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const fixErr = document.getElementById('fix-pin-error');
+      fixErr.classList.add('hidden');
+      const newPin = document.getElementById('fix-pin-input').value.trim();
+      if (newPin.length < 4) {
+        fixErr.textContent = 'Introduce un PIN válido de 4 dígitos';
+        fixErr.classList.remove('hidden');
+        return;
+      }
+
+      try {
+        const joinRes = await callRpc('operator_join', { p_pin: newPin }, 6000);
+        if (!joinRes.ok) {
+          fixErr.textContent = joinRes.error || 'Ese PIN tampoco es válido';
+          fixErr.classList.remove('hidden');
+          return;
+        }
+
+        const fixedBatch = items.map((it) => ({ ...it, pin: newPin, allow_closed_sync: true }));
+        const batchRes = await callRpc('record_distributions_batch', { p_items: fixedBatch }, 8000);
+        const syncedSet = new Set(batchRes.synced || []);
+
+        state.invalidPinItems = state.invalidPinItems.filter((i) => !syncedSet.has(i.client_uuid));
+        saveJson(STORAGE_INVALID_PIN_ITEMS, state.invalidPinItems);
+
+        // Actualizar también la intervención activa al PIN correcto
+        state.activeIntervention = { ...joinRes.intervention, offline_unverified: false };
+        saveJson(STORAGE_ACTIVE_INT, state.activeIntervention);
+        distPinBadge.textContent = `PIN ${state.activeIntervention.pin}`;
+        distTitle.textContent = state.activeIntervention.title;
+
+        invalidPinModal.classList.add('hidden');
+        updateSyncStatusUI();
+        showToast(`✓ ${syncedSet.size} entregas subidas al PIN ${newPin}`, 'success', 3500);
+      } catch {
+        fixErr.textContent = 'Sin conexión para reenviar. Inténtalo de nuevo con cobertura.';
+        fixErr.classList.remove('hidden');
+      }
+    });
+  }
+
+  invalidPinModal.classList.remove('hidden');
+}
+
 async function syncOfflineQueue(manual = false) {
   updateSyncStatusUI();
-  if (state.syncInProgress || state.offlineQueue.length === 0 || !navigator.onLine) {
+
+  if (manual && state.invalidPinItems.length > 0) {
+    openInvalidPinModal();
+    return;
+  }
+
+  if (state.syncInProgress || !navigator.onLine) {
     if (manual && state.offlineQueue.length === 0) {
+      showToast('Sin cobertura en este momento', 'warning', 1800);
+    }
+    return;
+  }
+
+  // 1. Si el operador entró sin cobertura con un PIN sin verificar, comprobarlo al recuperar red
+  if (state.activeIntervention?.offline_unverified) {
+    try {
+      const check = await callRpc('operator_join', { p_pin: state.activeIntervention.pin }, 5000);
+      if (check.ok && check.intervention) {
+        state.activeIntervention = { ...check.intervention, offline_unverified: false };
+        saveJson(STORAGE_ACTIVE_INT, state.activeIntervention);
+        distPinBadge.textContent = `PIN ${state.activeIntervention.pin}`;
+        distTitle.textContent = state.activeIntervention.title;
+      } else if (check.status === 404 && state.offlineQueue.length === 0) {
+        state.activeIntervention.offline_unverified = false;
+        saveJson(STORAGE_ACTIVE_INT, state.activeIntervention);
+        openInvalidPinModal(state.activeIntervention.pin);
+      }
+    } catch {
+      return; // Aún sin conexión real
+    }
+  }
+
+  if (state.offlineQueue.length === 0) {
+    if (manual) {
       showToast('Todo sincronizado con la nube', 'success', 1500);
     }
     return;
@@ -556,10 +823,23 @@ async function syncOfflineQueue(manual = false) {
     const batch = state.offlineQueue.map((item) => ({ ...item, allow_closed_sync: true }));
     const data = await callRpc('record_distributions_batch', { p_items: batch }, 7000);
     const syncedSet = new Set(data.synced || []);
-    state.offlineQueue = state.offlineQueue.filter((item) => !syncedSet.has(item.client_uuid));
+    const failed404Uuids = new Set(
+      (data.failed || []).filter((f) => f.status === 404).map((f) => f.client_uuid)
+    );
+
+    const invalidFound = state.offlineQueue.filter((item) => failed404Uuids.has(item.client_uuid));
+    state.offlineQueue = state.offlineQueue.filter(
+      (item) => !syncedSet.has(item.client_uuid) && !failed404Uuids.has(item.client_uuid)
+    );
     saveJson(STORAGE_OFFLINE_QUEUE, state.offlineQueue);
+
     if (syncedSet.size > 0) {
-      showToast(`✓ ${syncedSet.size} registros sincronizados`, 'success', 2000);
+      showToast(`✓ ${syncedSet.size} registros sincronizados`, 'success', 2200);
+    }
+
+    if (invalidFound.length > 0) {
+      addInvalidPinItems(invalidFound);
+      openInvalidPinModal(invalidFound[0].pin);
     }
   } catch {
     // Keep in queue for next retry
@@ -1663,6 +1943,10 @@ function bindEvents() {
   document.getElementById('btn-close-b42-modal').addEventListener('click', () => {
     bloque42Modal.classList.add('hidden');
     activeCloseContext = null;
+  });
+
+  document.getElementById('btn-close-invalid-pin').addEventListener('click', () => {
+    invalidPinModal.classList.add('hidden');
   });
 
   window.addEventListener('online', () => {

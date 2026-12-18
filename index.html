@@ -517,11 +517,25 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL: INVALID PIN AFTER OFFLINE SYNC ==================== -->
+    <div id="invalid-pin-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="invalid-pin-title">
+      <div class="modal-sheet">
+        <header class="modal-header" style="background:var(--danger-bg);border-bottom-color:#FECACA;">
+          <div>
+            <span id="invalid-pin-badge" class="pin-mini-badge" style="background:var(--danger);color:#fff;">PIN ----</span>
+            <h2 id="invalid-pin-title" style="color:var(--danger);">⚠️ Contacte con un gestor</h2>
+          </div>
+          <button id="btn-close-invalid-pin" class="btn-ghost-sm" type="button">✕ Cerrar</button>
+        </header>
+        <div id="invalid-pin-body" class="modal-body"></div>
+      </div>
+    </div>
+
     <!-- ==================== TOAST NOTIFICATION ==================== -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script type="module" src="./app.js?v=14"></script>
+  <script type="module" src="./app.js?v=15"></script>
 </body>
 </html>
