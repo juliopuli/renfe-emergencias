@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.json?v=3" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg?v=3" />
   <link rel="apple-touch-icon" href="./icon.svg?v=3" />
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=5" />
 </head>
 <body>
   <div id="app">
@@ -208,15 +208,15 @@
       </div>
     </section>
 
-    <!-- ==================== VIEW 4: ADMIN DASHBOARD ==================== -->
-    <section id="view-admin-dashboard" class="view" aria-label="Panel de gestor">
+    <!-- ==================== VIEW 4: ADMIN / GESTOR / SUPERADMIN DASHBOARD ==================== -->
+    <section id="view-admin-dashboard" class="view" aria-label="Panel de gestión">
       <div class="admin-screen">
         <header class="admin-topbar">
           <div class="brand-badge">
             <img src="./icon.svg?v=3" alt="Renfe y Cruz Roja" class="brand-logo-sm" />
             <div>
-              <h1>Panel de Gestor</h1>
-              <p class="subtitle">Emergencias en vía · Nube</p>
+              <h1 id="admin-panel-title">Panel de Gestión</h1>
+              <p id="admin-panel-subtitle" class="subtitle">Emergencias en vía</p>
             </div>
           </div>
           <div class="admin-topbar-actions">
@@ -226,46 +226,167 @@
           </div>
         </header>
 
+        <!-- Role-based Navigation Tabs -->
+        <nav class="admin-nav-tabs" aria-label="Opciones del panel">
+          <button type="button" class="admin-tab active" data-tab="interventions">
+            🚨 Intervenciones
+          </button>
+          <button type="button" class="admin-tab hidden" id="tab-btn-staff" data-tab="staff">
+            👥 Gestores y Usuarios
+          </button>
+          <button type="button" class="admin-tab" data-tab="pin">
+            🔑 Cambiar mi PIN
+          </button>
+        </nav>
+
         <main class="admin-content">
-          <section class="card create-card">
-            <div class="card-head">
-              <h2>Alta de nueva intervención</h2>
-              <span class="section-hint">Indica el lugar y se generará el PIN automático para los operadores</span>
-            </div>
-            <form id="create-intervention-form" class="create-form">
-              <div class="form-grid">
-                <div class="field field-full">
-                  <label for="int-location">Lugar de intervención *</label>
-                  <input id="int-location" type="text" required placeholder="Ej: Entre Álora y Los Prados / PK 142,5" />
+          <!-- ===== TAB 1: INTERVENTIONS ===== -->
+          <div id="admin-tab-interventions" class="admin-tab-panel">
+            <section class="card create-card">
+              <div class="card-head">
+                <h2>Alta de nueva intervención</h2>
+                <span id="create-int-hint" class="section-hint">Indica el lugar y se generará el PIN automático para los operadores</span>
+              </div>
+              <form id="create-intervention-form" class="create-form">
+                <div class="form-grid">
+                  <div class="field field-full">
+                    <label for="int-location">Lugar de intervención *</label>
+                    <input id="int-location" type="text" required placeholder="Ej: Entre Álora y Los Prados / PK 142,5" />
+                  </div>
+                  <div class="field field-full hidden" id="int-province-wrap">
+                    <label for="int-province">Provincia (Andalucía) *</label>
+                    <select id="int-province">
+                      <option value="Almería">Almería</option>
+                      <option value="Cádiz">Cádiz</option>
+                      <option value="Córdoba">Córdoba</option>
+                      <option value="Granada">Granada</option>
+                      <option value="Huelva">Huelva</option>
+                      <option value="Jaén">Jaén</option>
+                      <option value="Málaga" selected>Málaga</option>
+                      <option value="Sevilla">Sevilla</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="create-int-error" class="inline-error hidden" role="alert"></div>
+                <button type="submit" class="btn-primary">Crear intervención y generar PIN</button>
+              </form>
+            </section>
+
+            <section id="new-pin-banner" class="pin-reveal-card hidden" aria-live="polite">
+              <div class="pin-reveal-top">
+                <div>
+                  <span class="pill-tag pill-success">Intervención creada</span>
+                  <h3 id="reveal-title">---</h3>
+                </div>
+                <button id="btn-close-reveal" class="btn-ghost-sm" type="button">✕</button>
+              </div>
+              <p class="pin-reveal-hint">Comparte este PIN con los operadores en vía:</p>
+              <div class="pin-reveal-code-row">
+                <div id="reveal-pin" class="pin-reveal-code">0000</div>
+                <button id="btn-copy-pin" class="btn-primary" type="button">Copiar PIN</button>
+              </div>
+            </section>
+
+            <section class="interventions-section">
+              <div class="section-head" style="flex-wrap:wrap;gap:8px;">
+                <h2>Intervenciones</h2>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <select id="filter-int-province" class="compact-select hidden" aria-label="Filtrar por provincia">
+                    <option value="">Todas las provincias</option>
+                    <option value="Almería">Almería</option>
+                    <option value="Cádiz">Cádiz</option>
+                    <option value="Córdoba">Córdoba</option>
+                    <option value="Granada">Granada</option>
+                    <option value="Huelva">Huelva</option>
+                    <option value="Jaén">Jaén</option>
+                    <option value="Málaga">Málaga</option>
+                    <option value="Sevilla">Sevilla</option>
+                  </select>
+                  <span id="admin-last-sync" class="section-hint">Actualizado ahora</span>
                 </div>
               </div>
-              <div id="create-int-error" class="inline-error hidden" role="alert"></div>
-              <button type="submit" class="btn-primary">Crear intervención y generar PIN</button>
-            </form>
-          </section>
+              <div id="interventions-list" class="interventions-list"></div>
+            </section>
+          </div>
 
-          <section id="new-pin-banner" class="pin-reveal-card hidden" aria-live="polite">
-            <div class="pin-reveal-top">
-              <div>
-                <span class="pill-tag pill-success">Intervención creada</span>
-                <h3 id="reveal-title">---</h3>
+          <!-- ===== TAB 2: STAFF MANAGEMENT (ADMIN & SUPERADMIN) ===== -->
+          <div id="admin-tab-staff" class="admin-tab-panel hidden">
+            <section class="card">
+              <div class="card-head">
+                <h2 id="staff-create-title">Dar de alta Gestor / Admin / SuperAdmin</h2>
+                <span id="staff-create-hint" class="section-hint">Asigna perfil y provincia. Si dejas el PIN vacío se genera uno automáticamente.</span>
               </div>
-              <button id="btn-close-reveal" class="btn-ghost-sm" type="button">✕</button>
-            </div>
-            <p class="pin-reveal-hint">Comparte este PIN con los operadores en vía:</p>
-            <div class="pin-reveal-code-row">
-              <div id="reveal-pin" class="pin-reveal-code">0000</div>
-              <button id="btn-copy-pin" class="btn-primary" type="button">Copiar PIN</button>
-            </div>
-          </section>
+              <form id="create-staff-form" class="create-form">
+                <div class="form-grid">
+                  <div class="field field-full">
+                    <label for="staff-name">Nombre y apellidos *</label>
+                    <input id="staff-name" type="text" required maxlength="60" placeholder="Ej: Laura Martínez" />
+                  </div>
+                  <div class="field">
+                    <label for="staff-role">Perfil *</label>
+                    <select id="staff-role">
+                      <option value="gestor">Gestor</option>
+                      <option value="admin">Admin</option>
+                      <option value="superadmin">SuperAdmin</option>
+                    </select>
+                  </div>
+                  <div class="field" id="staff-province-wrap">
+                    <label for="staff-province">Provincia *</label>
+                    <select id="staff-province">
+                      <option value="Almería">Almería</option>
+                      <option value="Cádiz">Cádiz</option>
+                      <option value="Córdoba">Córdoba</option>
+                      <option value="Granada">Granada</option>
+                      <option value="Huelva">Huelva</option>
+                      <option value="Jaén">Jaén</option>
+                      <option value="Málaga" selected>Málaga</option>
+                      <option value="Sevilla">Sevilla</option>
+                    </select>
+                  </div>
+                  <div class="field field-full">
+                    <label for="staff-pin">PIN de acceso (opcional, se genera automático si lo dejas vacío)</label>
+                    <input id="staff-pin" type="text" inputmode="numeric" maxlength="12" placeholder="Ej: 458921 (o dejar vacío)" />
+                  </div>
+                </div>
+                <div id="create-staff-error" class="inline-error hidden" role="alert"></div>
+                <button type="submit" class="btn-primary">Dar de alta usuario</button>
+              </form>
+            </section>
 
-          <section class="interventions-section">
-            <div class="section-head">
-              <h2>Intervenciones</h2>
-              <span id="admin-last-sync" class="section-hint">Actualizado ahora</span>
-            </div>
-            <div id="interventions-list" class="interventions-list"></div>
-          </section>
+            <section class="interventions-section">
+              <div class="section-head">
+                <h2>Usuarios y PINs dados de alta</h2>
+                <span id="staff-count-hint" class="section-hint">0 usuarios</span>
+              </div>
+              <div id="staff-list" class="staff-list"></div>
+            </section>
+          </div>
+
+          <!-- ===== TAB 3: CHANGE OWN PIN ===== -->
+          <div id="admin-tab-pin" class="admin-tab-panel hidden">
+            <section class="card">
+              <div class="card-head">
+                <h2>Cambiar mi PIN de acceso</h2>
+                <span class="section-hint">Introduce tu PIN actual y elige el nuevo PIN (entre 4 y 12 caracteres)</span>
+              </div>
+              <form id="change-pin-form" class="stack-md">
+                <div class="field">
+                  <label for="cp-current">PIN actual *</label>
+                  <input id="cp-current" type="password" inputmode="numeric" required placeholder="Tu PIN actual" />
+                </div>
+                <div class="field">
+                  <label for="cp-new">Nuevo PIN *</label>
+                  <input id="cp-new" type="password" inputmode="numeric" minlength="4" maxlength="12" required placeholder="Nuevo PIN (mín. 4 dígitos)" />
+                </div>
+                <div class="field">
+                  <label for="cp-confirm">Confirmar nuevo PIN *</label>
+                  <input id="cp-confirm" type="password" inputmode="numeric" minlength="4" maxlength="12" required placeholder="Repite el nuevo PIN" />
+                </div>
+                <div id="change-pin-error" class="inline-error hidden" role="alert"></div>
+                <button type="submit" class="btn-primary">Guardar nuevo PIN</button>
+              </form>
+            </section>
+          </div>
         </main>
       </div>
     </section>
@@ -312,6 +433,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script type="module" src="./app.js?v=4"></script>
+  <script type="module" src="./app.js?v=5"></script>
 </body>
 </html>

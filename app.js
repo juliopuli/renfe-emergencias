@@ -19,7 +19,10 @@ const state = {
   offlineQueue: loadJson(STORAGE_OFFLINE_QUEUE, []),
   sessionCounts: loadJson(STORAGE_SESSION_COUNTS, {}),
   adminPin: sessionStorage.getItem(STORAGE_ADMIN_PIN) || '',
+  adminUser: null, // { id, name, role, province }
   adminInterventions: [],
+  staffList: [],
+  activeAdminTab: 'interventions',
   adminPollTimer: null,
   syncInProgress: false,
 };
@@ -59,11 +62,43 @@ const adminLoginError = document.getElementById('admin-login-error');
 
 const createIntForm = document.getElementById('create-intervention-form');
 const createIntError = document.getElementById('create-int-error');
+const createIntHint = document.getElementById('create-int-hint');
+const intProvinceWrap = document.getElementById('int-province-wrap');
+const intProvinceSelect = document.getElementById('int-province');
+const filterIntProvince = document.getElementById('filter-int-province');
 const newPinBanner = document.getElementById('new-pin-banner');
 const revealTitle = document.getElementById('reveal-title');
 const revealPin = document.getElementById('reveal-pin');
 const interventionsListEl = document.getElementById('interventions-list');
 const adminLastSyncEl = document.getElementById('admin-last-sync');
+
+const adminPanelTitle = document.getElementById('admin-panel-title');
+const adminPanelSubtitle = document.getElementById('admin-panel-subtitle');
+const tabBtnStaff = document.getElementById('tab-btn-staff');
+const adminTabButtons = Array.from(document.querySelectorAll('.admin-tab'));
+const adminTabPanels = {
+  interventions: document.getElementById('admin-tab-interventions'),
+  staff: document.getElementById('admin-tab-staff'),
+  pin: document.getElementById('admin-tab-pin'),
+};
+
+const staffCreateTitle = document.getElementById('staff-create-title');
+const staffCreateHint = document.getElementById('staff-create-hint');
+const createStaffForm = document.getElementById('create-staff-form');
+const staffNameInput = document.getElementById('staff-name');
+const staffRoleSelect = document.getElementById('staff-role');
+const staffProvinceWrap = document.getElementById('staff-province-wrap');
+const staffProvinceSelect = document.getElementById('staff-province');
+const staffPinInput = document.getElementById('staff-pin');
+const createStaffError = document.getElementById('create-staff-error');
+const staffListEl = document.getElementById('staff-list');
+const staffCountHint = document.getElementById('staff-count-hint');
+
+const changePinForm = document.getElementById('change-pin-form');
+const cpCurrentInput = document.getElementById('cp-current');
+const cpNewInput = document.getElementById('cp-new');
+const cpConfirmInput = document.getElementById('cp-confirm');
+const changePinError = document.getElementById('change-pin-error');
 
 const detailModal = document.getElementById('detail-modal');
 const detailPinBadge = document.getElementById('detail-pin-badge');
@@ -500,20 +535,102 @@ async function syncOfflineQueue(manual = false) {
   }
 }
 
-// ==================== VIEW 3 & 4: ADMIN / GESTOR ====================
+// ==================== VIEW 3 & 4: GESTOR / ADMIN / SUPERADMIN ====================
+const ROLE_LABELS = {
+  superadmin: 'SuperAdmin',
+  admin: 'Admin',
+  gestor: 'Gestor',
+};
+
+function applyAdminRoleUI() {
+  const user = state.adminUser;
+  if (!user) return;
+
+  const isSuper = user.role === 'superadmin';
+  const isAdmin = user.role === 'admin';
+  const roleLabel = ROLE_LABELS[user.role] || user.role;
+
+  adminPanelTitle.textContent = `Panel de ${roleLabel}`;
+  adminPanelSubtitle.textContent = isSuper
+    ? `${user.name} · Todas las provincias`
+    : `${user.name} · ${user.province}`;
+
+  // Tab de usuarios solo para SuperAdmin y Admin
+  tabBtnStaff.classList.toggle('hidden', !isSuper && !isAdmin);
+  tabBtnStaff.textContent = isSuper ? '👥 Gestores / Admin' : `👥 Gestores (${user.province})`;
+
+  // Alta de intervención: SuperAdmin elige provincia; Admin/Gestor usan su provincia
+  intProvinceWrap.classList.toggle('hidden', !isSuper);
+  filterIntProvince.classList.toggle('hidden', !isSuper);
+  if (!isSuper) {
+    filterIntProvince.value = '';
+    createIntHint.textContent = `Provincia asignada: ${user.province}. Indica el lugar y se generará el PIN.`;
+  } else {
+    createIntHint.textContent = 'Indica el lugar y la provincia de Andalucía para generar el PIN.';
+  }
+
+  // Alta de staff: configuración según rol
+  if (isSuper) {
+    staffCreateTitle.textContent = 'Dar de alta Gestor, Admin o SuperAdmin';
+    staffCreateHint.textContent = 'Puedes asignar cualquier perfil y provincia. Deja el PIN vacío para generarlo automáticamente.';
+    staffRoleSelect.disabled = false;
+    staffProvinceSelect.disabled = false;
+    updateStaffProvinceVisibility();
+  } else if (isAdmin) {
+    staffCreateTitle.textContent = `Dar de alta Gestor en ${user.province}`;
+    staffCreateHint.textContent = `Como Admin de ${user.province}, puedes crear y ver gestores de tu provincia.`;
+    staffRoleSelect.value = 'gestor';
+    staffRoleSelect.disabled = true;
+    staffProvinceWrap.classList.remove('hidden');
+    staffProvinceSelect.value = user.province;
+    staffProvinceSelect.disabled = true;
+  }
+
+  switchAdminTab('interventions');
+}
+
+function updateStaffProvinceVisibility() {
+  if (!state.adminUser || state.adminUser.role !== 'superadmin') return;
+  const isTargetSuper = staffRoleSelect.value === 'superadmin';
+  staffProvinceWrap.classList.toggle('hidden', isTargetSuper);
+}
+
+function switchAdminTab(tabName) {
+  if (tabName === 'staff' && state.adminUser?.role === 'gestor') {
+    tabName = 'interventions';
+  }
+  state.activeAdminTab = tabName;
+  adminTabButtons.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === tabName);
+  });
+  Object.entries(adminTabPanels).forEach(([key, panel]) => {
+    panel.classList.toggle('hidden', key !== tabName);
+  });
+
+  if (tabName === 'staff') {
+    loadStaffList();
+  } else if (tabName === 'interventions') {
+    loadAdminInterventions();
+  } else if (tabName === 'pin') {
+    changePinError.classList.add('hidden');
+  }
+}
+
 async function openAdminArea() {
   if (state.adminPin) {
     try {
       const data = await callRpc('admin_login', { p_admin_pin: state.adminPin }, 5000);
-      if (data.ok) {
+      if (data.ok && data.user) {
+        state.adminUser = data.user;
         showView('adminDashboard');
-        await loadAdminInterventions();
+        applyAdminRoleUI();
         return;
       }
     } catch {
       // fall through to login
     }
     state.adminPin = '';
+    state.adminUser = null;
     sessionStorage.removeItem(STORAGE_ADMIN_PIN);
   }
   adminLoginError.classList.add('hidden');
@@ -530,20 +647,174 @@ async function handleAdminLogin(e) {
 
   try {
     const data = await callRpc('admin_login', { p_admin_pin: pin }, 6000);
-    if (!data.ok) {
+    if (!data.ok || !data.user) {
       adminLoginError.textContent = data.error || 'PIN incorrecto';
       adminLoginError.classList.remove('hidden');
       return;
     }
 
     state.adminPin = pin;
+    state.adminUser = data.user;
     sessionStorage.setItem(STORAGE_ADMIN_PIN, pin);
     adminPinInput.value = '';
     showView('adminDashboard');
-    await loadAdminInterventions();
+    applyAdminRoleUI();
+    showToast(`Bienvenido, ${data.user.name} (${ROLE_LABELS[data.user.role]})`, 'success', 2200);
   } catch {
     adminLoginError.textContent = 'Error de conexión con Supabase';
     adminLoginError.classList.remove('hidden');
+  }
+}
+
+async function loadStaffList() {
+  if (!state.adminPin || !state.adminUser || state.adminUser.role === 'gestor') return;
+  try {
+    const data = await callRpc('admin_list_staff', { p_admin_pin: state.adminPin }, 6000);
+    if (!data.ok) return;
+    state.staffList = data.staff || [];
+    renderStaffList();
+  } catch {
+    showToast('No se pudo cargar la lista de usuarios', 'error');
+  }
+}
+
+function renderStaffList() {
+  staffCountHint.textContent = `${state.staffList.length} ${state.staffList.length === 1 ? 'usuario' : 'usuarios'}`;
+  if (state.staffList.length === 0) {
+    staffListEl.innerHTML = '<div class="empty-state">No hay usuarios dados de alta todavía.</div>';
+    return;
+  }
+
+  staffListEl.innerHTML = state.staffList.map((u) => {
+    const isSelf = state.adminUser && u.id === state.adminUser.id;
+    const roleLabel = ROLE_LABELS[u.role] || u.role;
+    const canDelete = !isSelf && (
+      state.adminUser?.role === 'superadmin' ||
+      (state.adminUser?.role === 'admin' && u.role === 'gestor' && u.province === state.adminUser.province)
+    );
+
+    return `
+      <article class="staff-card">
+        <div class="staff-info">
+          <div class="staff-name-row">
+            <span class="staff-name">${escapeHtml(u.name)}${isSelf ? ' (Tú)' : ''}</span>
+            <span class="role-badge role-${escapeHtml(u.role)}">${escapeHtml(roleLabel)}</span>
+          </div>
+          <span class="staff-province">📍 ${escapeHtml(u.role === 'superadmin' ? 'Todas las provincias' : u.province)}</span>
+        </div>
+        <div class="staff-pin-actions">
+          <span class="staff-pin-pill" title="PIN de acceso">PIN ${escapeHtml(u.pin)}</span>
+          <button type="button" class="btn-secondary" data-staff-action="copy" data-pin="${escapeHtml(u.pin)}">Copiar</button>
+          ${canDelete ? `<button type="button" class="btn-danger-sm" data-staff-action="delete" data-id="${u.id}" data-name="${escapeHtml(u.name)}">Eliminar</button>` : ''}
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+async function handleCreateStaff(e) {
+  e.preventDefault();
+  createStaffError.classList.add('hidden');
+
+  const name = staffNameInput.value.trim();
+  const role = state.adminUser?.role === 'admin' ? 'gestor' : staffRoleSelect.value;
+  const province = state.adminUser?.role === 'admin'
+    ? state.adminUser.province
+    : (role === 'superadmin' ? 'Todas' : staffProvinceSelect.value);
+  const customPin = staffPinInput.value.trim();
+
+  if (!name) {
+    createStaffError.textContent = 'Escribe el nombre del usuario';
+    createStaffError.classList.remove('hidden');
+    return;
+  }
+
+  try {
+    const data = await callRpc('admin_create_staff', {
+      p_admin_pin: state.adminPin,
+      p_name: name,
+      p_role: role,
+      p_province: province,
+      p_custom_pin: customPin,
+    }, 6000);
+
+    if (!data.ok) {
+      createStaffError.textContent = data.error || 'No se pudo dar de alta el usuario';
+      createStaffError.classList.remove('hidden');
+      return;
+    }
+
+    createStaffForm.reset();
+    if (state.adminUser?.role === 'admin') {
+      staffRoleSelect.value = 'gestor';
+      staffProvinceSelect.value = state.adminUser.province;
+    } else {
+      updateStaffProvinceVisibility();
+    }
+    showToast(`✓ Alta realizada · PIN ${data.staff.pin}`, 'success', 3200);
+    await loadStaffList();
+  } catch {
+    createStaffError.textContent = 'Error de conexión con la nube';
+    createStaffError.classList.remove('hidden');
+  }
+}
+
+async function handleDeleteStaff(id, name) {
+  if (!window.confirm(`¿Eliminar el acceso de "${name}"?`)) return;
+  try {
+    const data = await callRpc('admin_delete_staff', {
+      p_admin_pin: state.adminPin,
+      p_staff_id: id,
+    }, 6000);
+    if (!data.ok) {
+      showToast(data.error || 'No se pudo eliminar', 'error');
+      return;
+    }
+    showToast(`Usuario "${name}" eliminado`, 'success');
+    await loadStaffList();
+  } catch {
+    showToast('Error de conexión', 'error');
+  }
+}
+
+async function handleChangeOwnPin(e) {
+  e.preventDefault();
+  changePinError.classList.add('hidden');
+
+  const currentPin = cpCurrentInput.value.trim();
+  const newPin = cpNewInput.value.trim();
+  const confirmPin = cpConfirmInput.value.trim();
+
+  if (newPin !== confirmPin) {
+    changePinError.textContent = 'El nuevo PIN y la confirmación no coinciden';
+    changePinError.classList.remove('hidden');
+    return;
+  }
+  if (newPin.length < 4 || newPin.length > 12) {
+    changePinError.textContent = 'El nuevo PIN debe tener entre 4 y 12 caracteres';
+    changePinError.classList.remove('hidden');
+    return;
+  }
+
+  try {
+    const data = await callRpc('admin_change_own_pin', {
+      p_current_pin: currentPin,
+      p_new_pin: newPin,
+    }, 6000);
+
+    if (!data.ok) {
+      changePinError.textContent = data.error || 'No se pudo cambiar el PIN';
+      changePinError.classList.remove('hidden');
+      return;
+    }
+
+    state.adminPin = data.new_pin;
+    sessionStorage.setItem(STORAGE_ADMIN_PIN, state.adminPin);
+    changePinForm.reset();
+    showToast('✓ PIN actualizado correctamente', 'success', 2800);
+  } catch {
+    changePinError.textContent = 'Error de conexión con la nube';
+    changePinError.classList.remove('hidden');
   }
 }
 
@@ -571,22 +842,28 @@ async function loadAdminInterventions(silent = false) {
 }
 
 function renderInterventionsList() {
-  if (state.adminInterventions.length === 0) {
+  const filterProv = filterIntProvince.value;
+  const list = filterProv
+    ? state.adminInterventions.filter((i) => i.province === filterProv)
+    : state.adminInterventions;
+
+  if (list.length === 0) {
     interventionsListEl.innerHTML = `
       <div class="empty-state">
-        <strong>Todavía no hay intervenciones registradas.</strong>
-        <p>Da de alta la primera arriba para obtener un PIN para los operadores.</p>
+        <strong>Todavía no hay intervenciones registradas${filterProv ? ` en ${escapeHtml(filterProv)}` : ''}.</strong>
+        <p>Da de alta una intervención arriba para obtener un PIN para los operadores.</p>
       </div>
     `;
     return;
   }
 
-  interventionsListEl.innerHTML = state.adminInterventions.map((intv) => {
+  interventionsListEl.innerHTML = list.map((intv) => {
     const s = intv.stats;
     const isClosed = intv.status === 'closed';
     const metaParts = [];
+    if (intv.province) metaParts.push(`🏛️ ${escapeHtml(intv.province)}`);
     if (intv.train_number) metaParts.push(`🚆 ${escapeHtml(intv.train_number)}`);
-    if (intv.location) metaParts.push(`📍 ${escapeHtml(intv.location)}`);
+    if (intv.location && intv.location !== intv.title) metaParts.push(`📍 ${escapeHtml(intv.location)}`);
     metaParts.push(`🕒 ${formatDateTime(intv.created_at)}`);
 
     return `
@@ -661,6 +938,9 @@ async function handleCreateIntervention(e) {
   createIntError.classList.add('hidden');
 
   const location = document.getElementById('int-location').value.trim();
+  const province = state.adminUser?.role === 'superadmin'
+    ? intProvinceSelect.value
+    : (state.adminUser?.province || '');
 
   if (!location) {
     createIntError.textContent = 'Escribe el lugar de la intervención';
@@ -675,6 +955,7 @@ async function handleCreateIntervention(e) {
       p_train_number: '',
       p_location: location,
       p_notes: '',
+      p_province: province,
     }, 6000);
 
     if (!data.ok) {
@@ -1015,12 +1296,37 @@ function bindEvents() {
 
   document.getElementById('btn-admin-logout').addEventListener('click', () => {
     state.adminPin = '';
+    state.adminUser = null;
     sessionStorage.removeItem(STORAGE_ADMIN_PIN);
     showView('operatorWelcome');
-    showToast('Sesión de gestor cerrada');
+    showToast('Sesión de gestión cerrada');
   });
 
-  document.getElementById('btn-admin-refresh').addEventListener('click', () => loadAdminInterventions(false));
+  document.getElementById('btn-admin-refresh').addEventListener('click', () => {
+    if (state.activeAdminTab === 'staff') {
+      loadStaffList();
+    } else {
+      loadAdminInterventions(false);
+    }
+  });
+
+  adminTabButtons.forEach((btn) => {
+    btn.addEventListener('click', () => switchAdminTab(btn.dataset.tab));
+  });
+  filterIntProvince.addEventListener('change', renderInterventionsList);
+  staffRoleSelect.addEventListener('change', updateStaffProvinceVisibility);
+  createStaffForm.addEventListener('submit', handleCreateStaff);
+  changePinForm.addEventListener('submit', handleChangeOwnPin);
+
+  staffListEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-staff-action]');
+    if (!btn) return;
+    if (btn.dataset.staffAction === 'copy') {
+      copyText(btn.dataset.pin);
+    } else if (btn.dataset.staffAction === 'delete') {
+      handleDeleteStaff(Number(btn.dataset.id), btn.dataset.name);
+    }
+  });
 
   adminLoginForm.addEventListener('submit', handleAdminLogin);
   createIntForm.addEventListener('submit', handleCreateIntervention);
