@@ -17,6 +17,44 @@ export const BLOQUE1_FIELDS = [
   { key: 'enlace_renfe', label: 'Persona enlace de Renfe en terreno', placeholder: 'Nombre y teléfono' },
 ];
 
+export const BLOQUE42_ITEMS = [
+  { key: 'alimentos', label: 'Suministro urgente y distribución de alimentos y bebidas' },
+  { key: 'abrigo', label: 'Suministro urgente y distribución de elementos de abrigo' },
+  { key: 'vulnerabilidad', label: 'Identificación de personas en situación de vulnerabilidad' },
+  { key: 'acompanamiento', label: 'Acompañamiento y orientación a personas viajeras' },
+  { key: 'sanitaria', label: 'Alerta sanitaria y primeros auxilios básicos' },
+  { key: 'pap', label: 'Primeros auxilios psicológicos (PAP): contención emocional, escucha activa, acompañamiento psicosocial' },
+  { key: 'pavaff', label: 'Coordinación con el Plan de Asistencia a Víctimas de Accidentes Ferroviarios (PAVAFF) — si procede' },
+];
+
+export function buildDefaultBloque42(stats) {
+  const p = stats?.personas || { hombre: 0, mujer: 0, nino: 0, nina: 0 };
+  const prod = stats?.productos || { agua: 0, barrita: 0, manta: 0, toallitas: 0, manta_sirius: 0 };
+
+  const alimentosParts = [];
+  if (prod.agua > 0) alimentosParts.push(`Agua: ${prod.agua} ud.`);
+  if (prod.barrita > 0) alimentosParts.push(`Barritas energéticas: ${prod.barrita} ud.`);
+
+  const abrigoParts = [];
+  if (prod.manta > 0) abrigoParts.push(`Mantas: ${prod.manta} ud.`);
+  if (prod.manta_sirius > 0) abrigoParts.push(`Mantas Sirius (térmicas): ${prod.manta_sirius} ud.`);
+
+  const totalMenores = (p.nino || 0) + (p.nina || 0);
+
+  return {
+    alimentos: { checked: alimentosParts.length > 0, obs: alimentosParts.join(', ') },
+    abrigo: { checked: abrigoParts.length > 0, obs: abrigoParts.join(', ') },
+    vulnerabilidad: {
+      checked: totalMenores > 0,
+      obs: totalMenores > 0 ? `Menores atendidos: ${totalMenores} (${p.nino} niños, ${p.nina} niñas)` : '',
+    },
+    acompanamiento: { checked: false, obs: '' },
+    sanitaria: { checked: false, obs: '' },
+    pap: { checked: false, obs: '' },
+    pavaff: { checked: false, obs: '' },
+  };
+}
+
 const UNIT_COSTS = {
   manta: 4.69,
   manta_sirius: 2.35,
@@ -108,7 +146,7 @@ function extractUniqueOperators(distributions) {
   return names;
 }
 
-export async function generateInterventionDocx({ intervention, distributions, bloque1 = {} }) {
+export async function generateInterventionDocx({ intervention, distributions, bloque1 = {}, bloque42 = null }) {
   if (typeof window.JSZip === 'undefined') {
     throw new Error('No se pudo cargar la librería JSZip para generar el documento Word.');
   }
@@ -182,33 +220,19 @@ export async function generateInterventionDocx({ intervention, distributions, bl
     if (tcs[1]) setCellText(doc, tcs[1], opName);
   });
 
-  // ── BLOQUE 4.2 (tables[6]): Actuaciones realizadas ──
+  // ── BLOQUE 4.2 (tables[6]): Actuaciones realizadas (7 filas) ──
   const b42Rows = directChildren(tables[6], 'tr');
-  // Fila 1: Suministro urgente y distribución de alimentos y bebidas
-  if (prod.agua > 0 || prod.barrita > 0) {
-    const tcs = directChildren(b42Rows[1], 'tc');
-    setCellText(doc, tcs[0], '☑');
-    const parts = [];
-    if (prod.agua > 0) parts.push(`Agua: ${prod.agua} ud.`);
-    if (prod.barrita > 0) parts.push(`Barritas energéticas: ${prod.barrita} ud.`);
-    setCellText(doc, tcs[2], parts.join(', '));
-  }
-  // Fila 2: Suministro urgente y distribución de elementos de abrigo
-  if (prod.manta > 0 || prod.manta_sirius > 0) {
-    const tcs = directChildren(b42Rows[2], 'tc');
-    setCellText(doc, tcs[0], '☑');
-    const parts = [];
-    if (prod.manta > 0) parts.push(`Mantas: ${prod.manta} ud.`);
-    if (prod.manta_sirius > 0) parts.push(`Mantas Sirius (térmicas): ${prod.manta_sirius} ud.`);
-    setCellText(doc, tcs[2], parts.join(', '));
-  }
-  // Fila 3: Identificación de personas en situación de vulnerabilidad (menores)
   const totalMenores = (p.nino || 0) + (p.nina || 0);
-  if (totalMenores > 0) {
-    const tcs = directChildren(b42Rows[3], 'tc');
-    setCellText(doc, tcs[0], '☑');
-    setCellText(doc, tcs[2], `Menores atendidos: ${totalMenores} (${p.nino} niños, ${p.nina} niñas)`);
-  }
+  const b42Data = bloque42 || buildDefaultBloque42(stats);
+
+  BLOQUE42_ITEMS.forEach((item, idx) => {
+    const row = b42Rows[idx + 1];
+    if (!row) return;
+    const entry = b42Data[item.key] || { checked: false, obs: '' };
+    const tcs = directChildren(row, 'tc');
+    if (tcs[0]) setCellText(doc, tcs[0], entry.checked ? '☑' : '☐');
+    if (tcs[2]) setCellText(doc, tcs[2], entry.obs || '');
+  });
 
   // ── BLOQUE 5.1 (tables[7]): Personas atendidas ──
   if (stats.total_personas > 0) {

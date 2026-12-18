@@ -1,6 +1,6 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js';
-import { BLOQUE1_FIELDS, generateInterventionDocx } from './report.js';
+import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionDocx } from './report.js';
 
 // ==================== STORAGE KEYS ====================
 const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';
@@ -136,7 +136,15 @@ const bloque1FieldsGrid = document.getElementById('bloque1-fields-grid');
 const closeReportError = document.getElementById('close-report-error');
 const btnSubmitCloseReport = document.getElementById('btn-submit-close-report');
 
-let activeCloseContext = null; // { intervention, mode: 'close' | 'report' }
+const bloque42Modal = document.getElementById('bloque42-modal');
+const b42ModalBadge = document.getElementById('b42-modal-badge');
+const b42ModalTitle = document.getElementById('b42-modal-title');
+const bloque42Form = document.getElementById('bloque42-form');
+const bloque42List = document.getElementById('bloque42-list');
+const b42Error = document.getElementById('b42-error');
+const btnSubmitB42 = document.getElementById('btn-submit-b42');
+
+let activeCloseContext = null; // { intervention, mode: 'close' | 'report', bloque1 }
 
 const toastEl = document.getElementById('toast');
 let toastTimer = null;
@@ -1243,7 +1251,7 @@ async function handleEditInterventionSubmit(e) {
 }
 
 function openCloseReportModal(intervention, mode = 'close') {
-  activeCloseContext = { intervention, mode };
+  activeCloseContext = { intervention, mode, bloque1: null };
   closeReportError.classList.add('hidden');
 
   const saved = loadJson(`renfe_bloque1_${intervention.id}`, null) || {};
@@ -1257,13 +1265,11 @@ function openCloseReportModal(intervention, mode = 'close') {
     ...saved,
   };
 
-  closeModalBadge.textContent = `PIN ${intervention.pin} · Bloque 1`;
+  closeModalBadge.textContent = `PIN ${intervention.pin} · Paso 1 de 2 (Bloque 1)`;
   closeModalTitle.textContent = mode === 'close'
-    ? 'Cerrar intervención y generar informe Word'
-    : 'Generar informe Word (.docx)';
-  btnSubmitCloseReport.textContent = mode === 'close'
-    ? 'Cerrar intervención y descargar Word (.docx)'
-    : 'Descargar informe Word (.docx)';
+    ? 'Cerrar intervención — Bloque 1'
+    : 'Informe Word — Bloque 1';
+  btnSubmitCloseReport.textContent = 'Guardar y continuar al Bloque 4.2 →';
 
   bloque1FieldsGrid.innerHTML = BLOQUE1_FIELDS.map((f) => {
     const val = defaults[f.key] ?? '';
@@ -1285,16 +1291,11 @@ function openCloseReportModal(intervention, mode = 'close') {
   closeReportModal.classList.remove('hidden');
 }
 
-async function handleCloseReportSubmit(e) {
+function handleCloseReportSubmit(e) {
   e.preventDefault();
   if (!activeCloseContext) return;
 
-  closeReportError.classList.add('hidden');
-  btnSubmitCloseReport.disabled = true;
-  const origLabel = btnSubmitCloseReport.textContent;
-  btnSubmitCloseReport.textContent = 'Generando informe Word...';
-
-  const { intervention, mode } = activeCloseContext;
+  const { intervention } = activeCloseContext;
   const formData = new FormData(closeReportForm);
   const bloque1 = {};
   for (const f of BLOQUE1_FIELDS) {
@@ -1302,6 +1303,84 @@ async function handleCloseReportSubmit(e) {
   }
 
   saveJson(`renfe_bloque1_${intervention.id}`, bloque1);
+  activeCloseContext.bloque1 = bloque1;
+
+  closeReportModal.classList.add('hidden');
+  openBloque42Modal();
+}
+
+function openBloque42Modal() {
+  if (!activeCloseContext) return;
+  const { intervention, mode } = activeCloseContext;
+  b42Error.classList.add('hidden');
+
+  const autoDefaults = buildDefaultBloque42(intervention.stats);
+  const savedB42 = loadJson(`renfe_bloque42_${intervention.id}`, null);
+
+  // Combinar: si ya se guardó antes, respetarlo; pero si hay datos nuevos detectados automáticamente y estaba vacío, pre-marcarlo
+  const merged = {};
+  for (const item of BLOQUE42_ITEMS) {
+    const auto = autoDefaults[item.key] || { checked: false, obs: '' };
+    const prev = savedB42?.[item.key];
+    if (prev) {
+      merged[item.key] = {
+        checked: Boolean(prev.checked || auto.checked),
+        obs: prev.obs || auto.obs || '',
+      };
+    } else {
+      merged[item.key] = auto;
+    }
+  }
+
+  b42ModalBadge.textContent = `PIN ${intervention.pin} · Paso 2 de 2 (Bloque 4.2)`;
+  b42ModalTitle.textContent = 'Actuaciones realizadas (Bloque 4.2)';
+  btnSubmitB42.textContent = mode === 'close'
+    ? 'Cerrar intervención y descargar Word (.docx)'
+    : 'Descargar informe Word (.docx)';
+
+  bloque42List.innerHTML = BLOQUE42_ITEMS.map((item) => {
+    const entry = merged[item.key];
+    return `
+      <div class="b42-row ${entry.checked ? 'checked' : ''}" data-b42-row="${item.key}">
+        <label class="b42-check-label" for="b42-chk-${item.key}">
+          <input id="b42-chk-${item.key}" name="chk_${item.key}" type="checkbox" ${entry.checked ? 'checked' : ''} />
+          <span>${escapeHtml(item.label)}</span>
+        </label>
+        <input
+          class="b42-obs-input"
+          id="b42-obs-${item.key}"
+          name="obs_${item.key}"
+          type="text"
+          value="${escapeHtml(entry.obs)}"
+          placeholder="Observaciones (opcional)..."
+        />
+      </div>
+    `;
+  }).join('');
+
+  bloque42Modal.classList.remove('hidden');
+}
+
+async function handleBloque42Submit(e) {
+  e.preventDefault();
+  if (!activeCloseContext) return;
+
+  b42Error.classList.add('hidden');
+  btnSubmitB42.disabled = true;
+  const origLabel = btnSubmitB42.textContent;
+  btnSubmitB42.textContent = 'Generando informe Word...';
+
+  const { intervention, mode, bloque1 } = activeCloseContext;
+  const formData = new FormData(bloque42Form);
+  const bloque42 = {};
+  for (const item of BLOQUE42_ITEMS) {
+    bloque42[item.key] = {
+      checked: formData.get(`chk_${item.key}`) === 'on',
+      obs: String(formData.get(`obs_${item.key}`) || '').trim(),
+    };
+  }
+
+  saveJson(`renfe_bloque42_${intervention.id}`, bloque42);
 
   try {
     // 1. Cerrar la intervención en Supabase si estamos en modo cierre
@@ -1330,19 +1409,20 @@ async function handleCloseReportSubmit(e) {
     const filename = await generateInterventionDocx({
       intervention: detailRes.intervention,
       distributions: detailRes.distributions || [],
-      bloque1,
+      bloque1: bloque1 || {},
+      bloque42,
     });
 
-    closeReportModal.classList.add('hidden');
+    bloque42Modal.classList.add('hidden');
     activeCloseContext = null;
     showToast(`✓ Informe descargado: ${filename}`, 'success', 3800);
     await loadAdminInterventions();
   } catch (err) {
-    closeReportError.textContent = err.message || 'Error al cerrar o generar el informe Word';
-    closeReportError.classList.remove('hidden');
+    b42Error.textContent = err.message || 'Error al cerrar o generar el informe Word';
+    b42Error.classList.remove('hidden');
   } finally {
-    btnSubmitCloseReport.disabled = false;
-    btnSubmitCloseReport.textContent = origLabel;
+    btnSubmitB42.disabled = false;
+    btnSubmitB42.textContent = origLabel;
   }
 }
 
@@ -1555,6 +1635,28 @@ function bindEvents() {
   closeReportModal.addEventListener('click', (e) => {
     if (e.target === closeReportModal) {
       closeReportModal.classList.add('hidden');
+      activeCloseContext = null;
+    }
+  });
+
+  bloque42Form.addEventListener('submit', handleBloque42Submit);
+  bloque42List.addEventListener('change', (e) => {
+    const chk = e.target.closest('input[type="checkbox"]');
+    if (!chk) return;
+    const row = chk.closest('.b42-row');
+    if (row) row.classList.toggle('checked', chk.checked);
+  });
+  document.getElementById('btn-back-to-b1').addEventListener('click', () => {
+    bloque42Modal.classList.add('hidden');
+    closeReportModal.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-b42-modal').addEventListener('click', () => {
+    bloque42Modal.classList.add('hidden');
+    activeCloseContext = null;
+  });
+  bloque42Modal.addEventListener('click', (e) => {
+    if (e.target === bloque42Modal) {
+      bloque42Modal.classList.add('hidden');
       activeCloseContext = null;
     }
   });

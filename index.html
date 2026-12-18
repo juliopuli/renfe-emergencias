@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.json?v=3" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg?v=3" />
   <link rel="apple-touch-icon" href="./icon.svg?v=3" />
-  <link rel="stylesheet" href="./styles.css?v=7" />
+  <link rel="stylesheet" href="./styles.css?v=9" />
 </head>
 <body>
   <div id="app">
@@ -415,20 +415,46 @@
       <div class="modal-sheet">
         <header class="modal-header">
           <div>
-            <span id="close-modal-badge" class="pin-mini-badge">Bloque 1</span>
-            <h2 id="close-modal-title">Cerrar intervención y generar Word</h2>
+            <span id="close-modal-badge" class="pin-mini-badge">Paso 1 de 2 · Bloque 1</span>
+            <h2 id="close-modal-title">Datos de identificación (Bloque 1)</h2>
           </div>
           <button id="btn-close-report-modal" class="btn-ghost-sm" type="button">✕ Cancelar</button>
         </header>
         <form id="close-report-form" class="modal-body">
           <p style="margin:0;font-size:0.86rem;color:var(--text-muted);">
-            Completa los datos del <strong>Bloque 1</strong>. Los campos que dejes vacíos aparecerán en blanco en el documento Word. Los bloques 2, 4.2, 5.1, 5.2 y 6 se rellenan automáticamente con los datos registrados por los operadores.
+            Completa los datos del <strong>Bloque 1</strong> (los campos que dejes vacíos aparecerán en blanco en el Word). Al pulsar Guardar pasarás al <strong>Bloque 4.2</strong>.
           </p>
           <div id="bloque1-fields-grid" class="form-grid"></div>
           <div id="close-report-error" class="inline-error hidden" role="alert"></div>
           <button id="btn-submit-close-report" type="submit" class="btn-primary btn-lg">
-            Cerrar intervención y descargar Word (.docx)
+            Guardar y continuar al Bloque 4.2 →
           </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: BLOQUE 4.2 ACTUACIONES REALIZADAS ==================== -->
+    <div id="bloque42-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="b42-modal-title">
+      <div class="modal-sheet">
+        <header class="modal-header">
+          <div>
+            <span id="b42-modal-badge" class="pin-mini-badge">Paso 2 de 2 · Bloque 4.2</span>
+            <h2 id="b42-modal-title">Actuaciones realizadas (Bloque 4.2)</h2>
+          </div>
+          <button id="btn-close-b42-modal" class="btn-ghost-sm" type="button">✕ Cancelar</button>
+        </header>
+        <form id="bloque42-form" class="modal-body">
+          <p style="margin:0;font-size:0.86rem;color:var(--text-muted);">
+            Ya vienen marcadas las prestaciones registradas automáticamente. Marca cualquier otra prestación realizada y añade observaciones a la derecha si procede.
+          </p>
+          <div id="bloque42-list" class="b42-list"></div>
+          <div id="b42-error" class="inline-error hidden" role="alert"></div>
+          <div class="b42-actions-row">
+            <button id="btn-back-to-b1" type="button" class="btn-secondary">← Volver al Bloque 1</button>
+            <button id="btn-submit-b42" type="submit" class="btn-primary btn-lg" style="flex:1;">
+              Cerrar intervención y descargar Word (.docx)
+            </button>
+          </div>
         </form>
       </div>
     </div>
@@ -493,6 +519,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script type="module" src="./app.js?v=8"></script>
+  <script type="module" src="./app.js?v=9"></script>
 </body>
 </html>
