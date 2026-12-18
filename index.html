@@ -433,6 +433,40 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL: EDIT INTERVENTION (ADMIN & SUPERADMIN) ==================== -->
+    <div id="edit-int-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-int-modal-title">
+      <div class="modal-sheet" style="max-width:460px;">
+        <header class="modal-header">
+          <div>
+            <span id="edit-int-modal-badge" class="pin-mini-badge">PIN ----</span>
+            <h2 id="edit-int-modal-title">Editar intervención</h2>
+          </div>
+          <button id="btn-close-edit-int-modal" class="btn-ghost-sm" type="button">✕ Cancelar</button>
+        </header>
+        <form id="edit-int-form" class="modal-body">
+          <div class="field">
+            <label for="edit-int-location">Lugar de intervención *</label>
+            <input id="edit-int-location" type="text" required placeholder="Ej: Entre Álora y Los Prados / PK 142,5" />
+          </div>
+          <div class="field hidden" id="edit-int-province-wrap">
+            <label for="edit-int-province">Provincia (Andalucía) *</label>
+            <select id="edit-int-province">
+              <option value="Almería">Almería</option>
+              <option value="Cádiz">Cádiz</option>
+              <option value="Córdoba">Córdoba</option>
+              <option value="Granada">Granada</option>
+              <option value="Huelva">Huelva</option>
+              <option value="Jaén">Jaén</option>
+              <option value="Málaga">Málaga</option>
+              <option value="Sevilla">Sevilla</option>
+            </select>
+          </div>
+          <div id="edit-int-error" class="inline-error hidden" role="alert"></div>
+          <button id="btn-save-edit-int" type="submit" class="btn-primary btn-lg">Guardar cambios</button>
+        </form>
+      </div>
+    </div>
+
     <!-- ==================== MODAL: CHANGE STAFF PIN ==================== -->
     <div id="staff-pin-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="staff-pin-modal-title">
       <div class="modal-sheet" style="max-width:440px;">
@@ -459,6 +493,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script type="module" src="./app.js?v=7"></script>
+  <script type="module" src="./app.js?v=8"></script>
 </body>
 </html>

@@ -112,6 +112,17 @@ const btnSaveStaffPin = document.getElementById('btn-save-staff-pin');
 
 let activePinTargetStaff = null;
 
+const editIntModal = document.getElementById('edit-int-modal');
+const editIntModalBadge = document.getElementById('edit-int-modal-badge');
+const editIntForm = document.getElementById('edit-int-form');
+const editIntLocationInput = document.getElementById('edit-int-location');
+const editIntProvinceWrap = document.getElementById('edit-int-province-wrap');
+const editIntProvinceSelect = document.getElementById('edit-int-province');
+const editIntError = document.getElementById('edit-int-error');
+const btnSaveEditInt = document.getElementById('btn-save-edit-int');
+
+let activeEditIntervention = null;
+
 const detailModal = document.getElementById('detail-modal');
 const detailPinBadge = document.getElementById('detail-pin-badge');
 const detailModalTitle = document.getElementById('detail-modal-title');
@@ -706,18 +717,22 @@ function renderStaffList() {
     );
     const canChangePin = isSelf || canDelete;
 
+    const isMasked = Boolean(u.pin_masked);
+    const pendingFirstLogin = !isSelf && !isMasked && u.has_logged_in === false;
+
     return `
       <article class="staff-card">
         <div class="staff-info">
           <div class="staff-name-row">
             <span class="staff-name">${escapeHtml(u.name)}${isSelf ? ' (Tú)' : ''}</span>
             <span class="role-badge role-${escapeHtml(u.role)}">${escapeHtml(roleLabel)}</span>
+            ${pendingFirstLogin ? '<span class="section-hint">· Pendiente 1er acceso</span>' : ''}
           </div>
           <span class="staff-province">📍 ${escapeHtml(u.role === 'superadmin' ? 'Todas las provincias' : u.province)}</span>
         </div>
         <div class="staff-pin-actions">
-          <span class="staff-pin-pill" title="PIN de acceso">PIN ${escapeHtml(u.pin)}</span>
-          <button type="button" class="btn-secondary" data-staff-action="copy" data-pin="${escapeHtml(u.pin)}">Copiar</button>
+          <span class="staff-pin-pill" title="${isMasked ? 'PIN oculto por seguridad' : 'PIN de acceso'}">PIN ${escapeHtml(u.pin)}</span>
+          ${!isMasked ? `<button type="button" class="btn-secondary" data-staff-action="copy" data-pin="${escapeHtml(u.pin)}">Copiar</button>` : ''}
           ${canChangePin ? `<button type="button" class="btn-secondary" data-staff-action="change-pin" data-id="${u.id}">🔑 Cambiar PIN</button>` : ''}
           ${canDelete ? `<button type="button" class="btn-danger-sm" data-staff-action="delete" data-id="${u.id}" data-name="${escapeHtml(u.name)}">Eliminar</button>` : ''}
         </div>
@@ -1001,6 +1016,11 @@ function renderInterventionsList() {
           <button type="button" class="btn-secondary" data-action="copy" data-pin="${escapeHtml(intv.pin)}">
             Copiar PIN
           </button>
+          ${(state.adminUser?.role === 'admin' || state.adminUser?.role === 'superadmin') ? `
+            <button type="button" class="btn-secondary" data-action="edit" data-id="${intv.id}">
+              ✏️ Editar
+            </button>
+          ` : ''}
           ${isClosed ? `
             <button type="button" class="btn-secondary" data-action="report" data-id="${intv.id}">
               📄 Informe Word
@@ -1160,6 +1180,65 @@ async function openInterventionDetail(id) {
     }
   } catch {
     detailModalBody.innerHTML = '<p class="inline-error">Error de conexión al cargar el detalle</p>';
+  }
+}
+
+function openEditInterventionModal(intv) {
+  activeEditIntervention = intv;
+  editIntError.classList.add('hidden');
+  editIntModalBadge.textContent = `PIN ${intv.pin}`;
+  editIntLocationInput.value = intv.location || intv.title || '';
+
+  const isSuper = state.adminUser?.role === 'superadmin';
+  editIntProvinceWrap.classList.toggle('hidden', !isSuper);
+  if (isSuper && intv.province) {
+    editIntProvinceSelect.value = intv.province;
+  }
+
+  editIntModal.classList.remove('hidden');
+  setTimeout(() => editIntLocationInput.focus(), 60);
+}
+
+async function handleEditInterventionSubmit(e) {
+  e.preventDefault();
+  if (!activeEditIntervention) return;
+
+  editIntError.classList.add('hidden');
+  const location = editIntLocationInput.value.trim();
+  if (!location) {
+    editIntError.textContent = 'El lugar de intervención es obligatorio';
+    editIntError.classList.remove('hidden');
+    return;
+  }
+
+  const province = state.adminUser?.role === 'superadmin'
+    ? editIntProvinceSelect.value
+    : (activeEditIntervention.province || '');
+
+  btnSaveEditInt.disabled = true;
+  try {
+    const data = await callRpc('admin_update_intervention', {
+      p_admin_pin: state.adminPin,
+      p_id: activeEditIntervention.id,
+      p_location: location,
+      p_province: province,
+    }, 6000);
+
+    if (!data.ok) {
+      editIntError.textContent = data.error || 'No se pudo actualizar la intervención';
+      editIntError.classList.remove('hidden');
+      return;
+    }
+
+    editIntModal.classList.add('hidden');
+    activeEditIntervention = null;
+    showToast('✓ Intervención actualizada', 'success');
+    await loadAdminInterventions();
+  } catch {
+    editIntError.textContent = 'Error de conexión con la nube';
+    editIntError.classList.remove('hidden');
+  } finally {
+    btnSaveEditInt.disabled = false;
   }
 }
 
@@ -1440,11 +1519,26 @@ function bindEvents() {
       openInterventionDetail(Number(btn.dataset.id));
     } else if (action === 'copy') {
       copyText(btn.dataset.pin);
+    } else if (action === 'edit') {
+      const intv = state.adminInterventions.find((item) => item.id === Number(btn.dataset.id));
+      if (intv) openEditInterventionModal(intv);
     } else if (action === 'report') {
       const intv = state.adminInterventions.find((item) => item.id === Number(btn.dataset.id));
       if (intv) openCloseReportModal(intv, 'report');
     } else if (action === 'toggle-status') {
       toggleInterventionStatus(Number(btn.dataset.id), btn.dataset.next);
+    }
+  });
+
+  editIntForm.addEventListener('submit', handleEditInterventionSubmit);
+  document.getElementById('btn-close-edit-int-modal').addEventListener('click', () => {
+    editIntModal.classList.add('hidden');
+    activeEditIntervention = null;
+  });
+  editIntModal.addEventListener('click', (e) => {
+    if (e.target === editIntModal) {
+      editIntModal.classList.add('hidden');
+      activeEditIntervention = null;
     }
   });
 
