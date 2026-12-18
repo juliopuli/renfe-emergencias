@@ -230,25 +230,13 @@
           <section class="card create-card">
             <div class="card-head">
               <h2>Alta de nueva intervención</h2>
-              <span class="section-hint">Genera un PIN automático para los operadores</span>
+              <span class="section-hint">Indica el lugar y se generará el PIN automático para los operadores</span>
             </div>
             <form id="create-intervention-form" class="create-form">
               <div class="form-grid">
                 <div class="field field-full">
-                  <label for="int-title">Incidencia / Título *</label>
-                  <input id="int-title" type="text" required placeholder="Ej: AVE 02142 detenido en PK 142,5" />
-                </div>
-                <div class="field">
-                  <label for="int-train">Nº de tren / servicio</label>
-                  <input id="int-train" type="text" placeholder="Ej: AVE 02142" />
-                </div>
-                <div class="field">
-                  <label for="int-location">Ubicación / PK</label>
-                  <input id="int-location" type="text" placeholder="Ej: PK 142,5 Madrid-Sevilla" />
-                </div>
-                <div class="field field-full">
-                  <label for="int-notes">Observaciones iniciales</label>
-                  <input id="int-notes" type="text" placeholder="Ej: Sin tensión en catenaria, aprox. 280 viajeros" />
+                  <label for="int-location">Lugar de intervención *</label>
+                  <input id="int-location" type="text" required placeholder="Ej: Entre Álora y Los Prados / PK 142,5" />
                 </div>
               </div>
               <div id="create-int-error" class="inline-error hidden" role="alert"></div>
@@ -296,10 +284,34 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL: CLOSE & BLOQUE 1 WORD REPORT ==================== -->
+    <div id="close-report-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="close-modal-title">
+      <div class="modal-sheet">
+        <header class="modal-header">
+          <div>
+            <span id="close-modal-badge" class="pin-mini-badge">Bloque 1</span>
+            <h2 id="close-modal-title">Cerrar intervención y generar Word</h2>
+          </div>
+          <button id="btn-close-report-modal" class="btn-ghost-sm" type="button">✕ Cancelar</button>
+        </header>
+        <form id="close-report-form" class="modal-body">
+          <p style="margin:0;font-size:0.86rem;color:var(--text-muted);">
+            Completa los datos del <strong>Bloque 1</strong>. Los campos que dejes vacíos aparecerán en blanco en el documento Word. Los bloques 2, 4.2, 5.1, 5.2 y 6 se rellenan automáticamente con los datos registrados por los operadores.
+          </p>
+          <div id="bloque1-fields-grid" class="form-grid"></div>
+          <div id="close-report-error" class="inline-error hidden" role="alert"></div>
+          <button id="btn-submit-close-report" type="submit" class="btn-primary btn-lg">
+            Cerrar intervención y descargar Word (.docx)
+          </button>
+        </form>
+      </div>
+    </div>
+
     <!-- ==================== TOAST NOTIFICATION ==================== -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <script type="module" src="./app.js?v=3"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script type="module" src="./app.js?v=4"></script>
 </body>
 </html>

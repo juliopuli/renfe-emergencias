@@ -1,5 +1,6 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js';
+import { BLOQUE1_FIELDS, generateInterventionDocx } from './report.js';
 
 // ==================== STORAGE KEYS ====================
 const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';
@@ -68,6 +69,16 @@ const detailModal = document.getElementById('detail-modal');
 const detailPinBadge = document.getElementById('detail-pin-badge');
 const detailModalTitle = document.getElementById('detail-modal-title');
 const detailModalBody = document.getElementById('detail-modal-body');
+
+const closeReportModal = document.getElementById('close-report-modal');
+const closeModalBadge = document.getElementById('close-modal-badge');
+const closeModalTitle = document.getElementById('close-modal-title');
+const closeReportForm = document.getElementById('close-report-form');
+const bloque1FieldsGrid = document.getElementById('bloque1-fields-grid');
+const closeReportError = document.getElementById('close-report-error');
+const btnSubmitCloseReport = document.getElementById('btn-submit-close-report');
+
+let activeCloseContext = null; // { intervention, mode: 'close' | 'report' }
 
 const toastEl = document.getElementById('toast');
 let toastTimer = null;
@@ -631,6 +642,11 @@ function renderInterventionsList() {
           <button type="button" class="btn-secondary" data-action="copy" data-pin="${escapeHtml(intv.pin)}">
             Copiar PIN
           </button>
+          ${isClosed ? `
+            <button type="button" class="btn-secondary" data-action="report" data-id="${intv.id}">
+              📄 Informe Word
+            </button>
+          ` : ''}
           <button type="button" class="btn-secondary" data-action="toggle-status" data-id="${intv.id}" data-next="${isClosed ? 'active' : 'closed'}">
             ${isClosed ? 'Reabrir intervención' : 'Cerrar intervención'}
           </button>
@@ -644,13 +660,10 @@ async function handleCreateIntervention(e) {
   e.preventDefault();
   createIntError.classList.add('hidden');
 
-  const title = document.getElementById('int-title').value.trim();
-  const train_number = document.getElementById('int-train').value.trim();
   const location = document.getElementById('int-location').value.trim();
-  const notes = document.getElementById('int-notes').value.trim();
 
-  if (!title) {
-    createIntError.textContent = 'Escribe un título o descripción para la intervención';
+  if (!location) {
+    createIntError.textContent = 'Escribe el lugar de la intervención';
     createIntError.classList.remove('hidden');
     return;
   }
@@ -658,10 +671,10 @@ async function handleCreateIntervention(e) {
   try {
     const data = await callRpc('admin_create_intervention', {
       p_admin_pin: state.adminPin,
-      p_title: title,
-      p_train_number: train_number,
+      p_title: location,
+      p_train_number: '',
       p_location: location,
-      p_notes: notes,
+      p_notes: '',
     }, 6000);
 
     if (!data.ok) {
@@ -762,8 +775,11 @@ async function openInterventionDetail(id) {
         <span class="mini-chip">✨ Manta Sirius: <strong>${s.productos.manta_sirius}</strong></span>
       </div>
 
-      <div class="report-placeholder">
-        <strong>Informe final:</strong> esta sección quedará lista para generar el informe completo (PDF / Excel / resumen personalizado) con los campos y formato que me indiques a continuación.
+      <div class="report-placeholder" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <span><strong>Informe oficial Word (.docx):</strong> rellena Bloque 1 y genera el documento con Bloques 2, 4.2, 5.1, 5.2 y 6.</span>
+        <button type="button" class="btn-primary" style="width:auto;" id="btn-detail-generate-word">
+          📄 Generar informe Word
+        </button>
       </div>
 
       <div>
@@ -771,12 +787,129 @@ async function openInterventionDetail(id) {
         ${rowsHtml}
       </div>
     `;
+
+    const detailWordBtn = document.getElementById('btn-detail-generate-word');
+    if (detailWordBtn) {
+      detailWordBtn.addEventListener('click', () => {
+        detailModal.classList.add('hidden');
+        openCloseReportModal(intv, intv.status === 'active' ? 'close' : 'report');
+      });
+    }
   } catch {
     detailModalBody.innerHTML = '<p class="inline-error">Error de conexión al cargar el detalle</p>';
   }
 }
 
+function openCloseReportModal(intervention, mode = 'close') {
+  activeCloseContext = { intervention, mode };
+  closeReportError.classList.add('hidden');
+
+  const saved = loadJson(`renfe_bloque1_${intervention.id}`, null) || {};
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const nowHm = new Date().toTimeString().slice(0, 5);
+
+  const defaults = {
+    ubicacion: intervention.location || intervention.title || '',
+    fecha: saved.fecha ?? todayIso,
+    hora_desactivacion: saved.hora_desactivacion ?? (mode === 'close' ? nowHm : ''),
+    ...saved,
+  };
+
+  closeModalBadge.textContent = `PIN ${intervention.pin} · Bloque 1`;
+  closeModalTitle.textContent = mode === 'close'
+    ? 'Cerrar intervención y generar informe Word'
+    : 'Generar informe Word (.docx)';
+  btnSubmitCloseReport.textContent = mode === 'close'
+    ? 'Cerrar intervención y descargar Word (.docx)'
+    : 'Descargar informe Word (.docx)';
+
+  bloque1FieldsGrid.innerHTML = BLOQUE1_FIELDS.map((f) => {
+    const val = defaults[f.key] ?? '';
+    const type = f.type || 'text';
+    return `
+      <div class="field ${f.key === 'ubicacion' || f.key === 'enlace_renfe' ? 'field-full' : ''}">
+        <label for="b1-${f.key}">${escapeHtml(f.label)}</label>
+        <input
+          id="b1-${f.key}"
+          name="${f.key}"
+          type="${type}"
+          value="${escapeHtml(val)}"
+          placeholder="${escapeHtml(f.placeholder || '')}"
+        />
+      </div>
+    `;
+  }).join('');
+
+  closeReportModal.classList.remove('hidden');
+}
+
+async function handleCloseReportSubmit(e) {
+  e.preventDefault();
+  if (!activeCloseContext) return;
+
+  closeReportError.classList.add('hidden');
+  btnSubmitCloseReport.disabled = true;
+  const origLabel = btnSubmitCloseReport.textContent;
+  btnSubmitCloseReport.textContent = 'Generando informe Word...';
+
+  const { intervention, mode } = activeCloseContext;
+  const formData = new FormData(closeReportForm);
+  const bloque1 = {};
+  for (const f of BLOQUE1_FIELDS) {
+    bloque1[f.key] = String(formData.get(f.key) || '').trim();
+  }
+
+  saveJson(`renfe_bloque1_${intervention.id}`, bloque1);
+
+  try {
+    // 1. Cerrar la intervención en Supabase si estamos en modo cierre
+    if (mode === 'close') {
+      const closeRes = await callRpc('admin_set_intervention_status', {
+        p_admin_pin: state.adminPin,
+        p_id: intervention.id,
+        p_status: 'closed',
+      }, 6000);
+      if (!closeRes.ok) {
+        throw new Error(closeRes.error || 'No se pudo cerrar la intervención');
+      }
+    }
+
+    // 2. Obtener detalle completo y registros desde Supabase
+    const detailRes = await callRpc('admin_get_intervention_detail', {
+      p_admin_pin: state.adminPin,
+      p_id: intervention.id,
+    }, 8000);
+
+    if (!detailRes.ok) {
+      throw new Error(detailRes.error || 'No se pudieron obtener los datos de la intervención');
+    }
+
+    // 3. Generar y descargar el Word oficial (.docx)
+    const filename = await generateInterventionDocx({
+      intervention: detailRes.intervention,
+      distributions: detailRes.distributions || [],
+      bloque1,
+    });
+
+    closeReportModal.classList.add('hidden');
+    activeCloseContext = null;
+    showToast(`✓ Informe descargado: ${filename}`, 'success', 3800);
+    await loadAdminInterventions();
+  } catch (err) {
+    closeReportError.textContent = err.message || 'Error al cerrar o generar el informe Word';
+    closeReportError.classList.remove('hidden');
+  } finally {
+    btnSubmitCloseReport.disabled = false;
+    btnSubmitCloseReport.textContent = origLabel;
+  }
+}
+
 async function toggleInterventionStatus(id, nextStatus) {
+  const intv = state.adminInterventions.find((item) => item.id === id);
+  if (nextStatus === 'closed' && intv) {
+    openCloseReportModal(intv, 'close');
+    return;
+  }
   try {
     const data = await callRpc('admin_set_intervention_status', {
       p_admin_pin: state.adminPin,
@@ -784,7 +917,7 @@ async function toggleInterventionStatus(id, nextStatus) {
       p_status: nextStatus,
     }, 6000);
     if (data.ok) {
-      showToast(nextStatus === 'closed' ? 'Intervención cerrada' : 'Intervención reabierta', 'success');
+      showToast('Intervención reabierta', 'success');
       await loadAdminInterventions();
     }
   } catch {
@@ -903,6 +1036,9 @@ function bindEvents() {
       openInterventionDetail(Number(btn.dataset.id));
     } else if (action === 'copy') {
       copyText(btn.dataset.pin);
+    } else if (action === 'report') {
+      const intv = state.adminInterventions.find((item) => item.id === Number(btn.dataset.id));
+      if (intv) openCloseReportModal(intv, 'report');
     } else if (action === 'toggle-status') {
       toggleInterventionStatus(Number(btn.dataset.id), btn.dataset.next);
     }
@@ -911,6 +1047,18 @@ function bindEvents() {
   document.getElementById('btn-close-detail').addEventListener('click', () => detailModal.classList.add('hidden'));
   detailModal.addEventListener('click', (e) => {
     if (e.target === detailModal) detailModal.classList.add('hidden');
+  });
+
+  closeReportForm.addEventListener('submit', handleCloseReportSubmit);
+  document.getElementById('btn-close-report-modal').addEventListener('click', () => {
+    closeReportModal.classList.add('hidden');
+    activeCloseContext = null;
+  });
+  closeReportModal.addEventListener('click', (e) => {
+    if (e.target === closeReportModal) {
+      closeReportModal.classList.add('hidden');
+      activeCloseContext = null;
+    }
   });
 
   window.addEventListener('online', () => {

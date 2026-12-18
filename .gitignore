@@ -1,4 +1,5 @@
 *.docx
+!plantilla_informe.docx
 *.pdf
 data/
 .DS_Store

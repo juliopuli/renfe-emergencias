@@ -1,13 +1,15 @@
-const CACHE_NAME = 'renfe-emergencias-cloud-v3';
+const CACHE_NAME = 'renfe-emergencias-cloud-v4';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './icons.js',
+  './report.js',
   './config.js',
   './manifest.json',
   './icon.svg',
+  './plantilla_informe.docx',
 ];
 
 self.addEventListener('install', (event) => {
