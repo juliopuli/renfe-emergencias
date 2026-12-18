@@ -66,6 +66,8 @@ const createIntHint = document.getElementById('create-int-hint');
 const intProvinceWrap = document.getElementById('int-province-wrap');
 const intProvinceSelect = document.getElementById('int-province');
 const filterIntProvince = document.getElementById('filter-int-province');
+const toggleShowClosed = document.getElementById('toggle-show-closed');
+const toggleShowClosedLabel = document.getElementById('toggle-show-closed-label');
 const newPinBanner = document.getElementById('new-pin-banner');
 const revealTitle = document.getElementById('reveal-title');
 const revealPin = document.getElementById('reveal-pin');
@@ -909,15 +911,29 @@ async function loadAdminInterventions(silent = false) {
 
 function renderInterventionsList() {
   const filterProv = filterIntProvince.value;
-  const list = filterProv
+  const provFiltered = filterProv
     ? state.adminInterventions.filter((i) => i.province === filterProv)
     : state.adminInterventions;
 
+  const closedCount = provFiltered.filter((i) => i.status === 'closed').length;
+  toggleShowClosedLabel.textContent = closedCount > 0
+    ? `Mostrar cerradas (${closedCount})`
+    : 'Mostrar cerradas';
+
+  const showClosed = toggleShowClosed.checked;
+  const list = showClosed
+    ? provFiltered
+    : provFiltered.filter((i) => i.status !== 'closed');
+
   if (list.length === 0) {
+    const closedHint = (!showClosed && closedCount > 0)
+      ? `<p>Hay ${closedCount} ${closedCount === 1 ? 'intervención cerrada' : 'intervenciones cerradas'}. Activa el interruptor <strong>Mostrar cerradas</strong> para verlas.</p>`
+      : '<p>Da de alta una intervención arriba para obtener un PIN para los operadores.</p>';
+
     interventionsListEl.innerHTML = `
       <div class="empty-state">
-        <strong>Todavía no hay intervenciones registradas${filterProv ? ` en ${escapeHtml(filterProv)}` : ''}.</strong>
-        <p>Da de alta una intervención arriba para obtener un PIN para los operadores.</p>
+        <strong>No hay intervenciones activas${filterProv ? ` en ${escapeHtml(filterProv)}` : ''}.</strong>
+        ${closedHint}
       </div>
     `;
     return;
@@ -1380,6 +1396,7 @@ function bindEvents() {
     btn.addEventListener('click', () => switchAdminTab(btn.dataset.tab));
   });
   filterIntProvince.addEventListener('change', renderInterventionsList);
+  toggleShowClosed.addEventListener('change', renderInterventionsList);
   staffRoleSelect.addEventListener('change', updateStaffProvinceVisibility);
   createStaffForm.addEventListener('submit', handleCreateStaff);
   changePinForm.addEventListener('submit', handleChangeOwnPin);
