@@ -428,11 +428,32 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL: CHANGE STAFF PIN ==================== -->
+    <div id="staff-pin-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="staff-pin-modal-title">
+      <div class="modal-sheet" style="max-width:440px;">
+        <header class="modal-header">
+          <div>
+            <span id="staff-pin-modal-role" class="pin-mini-badge">Usuario</span>
+            <h2 id="staff-pin-modal-title">Cambiar PIN</h2>
+          </div>
+          <button id="btn-close-staff-pin-modal" class="btn-ghost-sm" type="button">✕ Cancelar</button>
+        </header>
+        <form id="staff-pin-modal-form" class="modal-body">
+          <div class="field">
+            <label for="staff-new-pin-input">Nuevo PIN (4 a 12 caracteres, o déjalo vacío para generar uno automático)</label>
+            <input id="staff-new-pin-input" type="text" inputmode="numeric" maxlength="12" placeholder="Ej: 654321 (o vacío = automático)" />
+          </div>
+          <div id="staff-pin-modal-error" class="inline-error hidden" role="alert"></div>
+          <button id="btn-save-staff-pin" type="submit" class="btn-primary btn-lg">Guardar nuevo PIN</button>
+        </form>
+      </div>
+    </div>
+
     <!-- ==================== TOAST NOTIFICATION ==================== -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script type="module" src="./app.js?v=5"></script>
+  <script type="module" src="./app.js?v=6"></script>
 </body>
 </html>

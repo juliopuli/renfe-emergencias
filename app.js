@@ -100,6 +100,16 @@ const cpNewInput = document.getElementById('cp-new');
 const cpConfirmInput = document.getElementById('cp-confirm');
 const changePinError = document.getElementById('change-pin-error');
 
+const staffPinModal = document.getElementById('staff-pin-modal');
+const staffPinModalRole = document.getElementById('staff-pin-modal-role');
+const staffPinModalTitle = document.getElementById('staff-pin-modal-title');
+const staffPinModalForm = document.getElementById('staff-pin-modal-form');
+const staffNewPinInput = document.getElementById('staff-new-pin-input');
+const staffPinModalError = document.getElementById('staff-pin-modal-error');
+const btnSaveStaffPin = document.getElementById('btn-save-staff-pin');
+
+let activePinTargetStaff = null;
+
 const detailModal = document.getElementById('detail-modal');
 const detailPinBadge = document.getElementById('detail-pin-badge');
 const detailModalTitle = document.getElementById('detail-modal-title');
@@ -692,6 +702,7 @@ function renderStaffList() {
       state.adminUser?.role === 'superadmin' ||
       (state.adminUser?.role === 'admin' && u.role === 'gestor' && u.province === state.adminUser.province)
     );
+    const canChangePin = isSelf || canDelete;
 
     return `
       <article class="staff-card">
@@ -705,6 +716,7 @@ function renderStaffList() {
         <div class="staff-pin-actions">
           <span class="staff-pin-pill" title="PIN de acceso">PIN ${escapeHtml(u.pin)}</span>
           <button type="button" class="btn-secondary" data-staff-action="copy" data-pin="${escapeHtml(u.pin)}">Copiar</button>
+          ${canChangePin ? `<button type="button" class="btn-secondary" data-staff-action="change-pin" data-id="${u.id}">🔑 Cambiar PIN</button>` : ''}
           ${canDelete ? `<button type="button" class="btn-danger-sm" data-staff-action="delete" data-id="${u.id}" data-name="${escapeHtml(u.name)}">Eliminar</button>` : ''}
         </div>
       </article>
@@ -756,6 +768,60 @@ async function handleCreateStaff(e) {
   } catch {
     createStaffError.textContent = 'Error de conexión con la nube';
     createStaffError.classList.remove('hidden');
+  }
+}
+
+function openStaffPinModal(staffUser) {
+  activePinTargetStaff = staffUser;
+  staffPinModalError.classList.add('hidden');
+  staffPinModalRole.textContent = `${ROLE_LABELS[staffUser.role] || staffUser.role} · ${staffUser.role === 'superadmin' ? 'Todas' : staffUser.province}`;
+  staffPinModalTitle.textContent = `Cambiar PIN de ${staffUser.name}`;
+  staffNewPinInput.value = '';
+  staffPinModal.classList.remove('hidden');
+  setTimeout(() => staffNewPinInput.focus(), 60);
+}
+
+async function handleStaffPinModalSubmit(e) {
+  e.preventDefault();
+  if (!activePinTargetStaff) return;
+
+  staffPinModalError.classList.add('hidden');
+  const newPin = staffNewPinInput.value.trim();
+  if (newPin !== '' && (newPin.length < 4 || newPin.length > 12)) {
+    staffPinModalError.textContent = 'El PIN debe tener entre 4 y 12 caracteres (o déjalo vacío para generar uno automático)';
+    staffPinModalError.classList.remove('hidden');
+    return;
+  }
+
+  btnSaveStaffPin.disabled = true;
+  try {
+    const data = await callRpc('admin_update_staff_pin', {
+      p_admin_pin: state.adminPin,
+      p_staff_id: activePinTargetStaff.id,
+      p_new_pin: newPin,
+    }, 6000);
+
+    if (!data.ok) {
+      staffPinModalError.textContent = data.error || 'No se pudo cambiar el PIN';
+      staffPinModalError.classList.remove('hidden');
+      return;
+    }
+
+    if (data.is_self) {
+      state.adminPin = data.new_pin;
+      sessionStorage.setItem(STORAGE_ADMIN_PIN, state.adminPin);
+    }
+
+    const targetName = activePinTargetStaff.name;
+    staffPinModal.classList.add('hidden');
+    activePinTargetStaff = null;
+    showToast(`✓ Nuevo PIN de ${targetName}: ${data.new_pin}`, 'success', 3500);
+    await loadStaffList();
+  } catch {
+    staffPinModalError.textContent = 'Error de conexión con la nube';
+    staffPinModalError.classList.remove('hidden');
+  } finally {
+    btnSaveStaffPin.disabled = false;
   }
 }
 
@@ -1323,8 +1389,23 @@ function bindEvents() {
     if (!btn) return;
     if (btn.dataset.staffAction === 'copy') {
       copyText(btn.dataset.pin);
+    } else if (btn.dataset.staffAction === 'change-pin') {
+      const target = state.staffList.find((u) => u.id === Number(btn.dataset.id));
+      if (target) openStaffPinModal(target);
     } else if (btn.dataset.staffAction === 'delete') {
       handleDeleteStaff(Number(btn.dataset.id), btn.dataset.name);
+    }
+  });
+
+  staffPinModalForm.addEventListener('submit', handleStaffPinModalSubmit);
+  document.getElementById('btn-close-staff-pin-modal').addEventListener('click', () => {
+    staffPinModal.classList.add('hidden');
+    activePinTargetStaff = null;
+  });
+  staffPinModal.addEventListener('click', (e) => {
+    if (e.target === staffPinModal) {
+      staffPinModal.classList.add('hidden');
+      activePinTargetStaff = null;
     }
   });
 
