@@ -359,7 +359,9 @@ button:disabled {
 
 /* ==================== VIEW 2: OPERATOR DISTRIBUTION ==================== */
 .dist-screen {
-  min-height: 100dvh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -368,13 +370,12 @@ button:disabled {
 .dist-topbar {
   background: var(--brand);
   color: #fff;
-  padding: max(12px, env(safe-area-inset-top)) 14px 12px;
+  padding: max(8px, env(safe-area-inset-top)) 12px 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  position: sticky;
-  top: 0;
+  gap: 8px;
+  flex-shrink: 0;
   z-index: 20;
   box-shadow: 0 2px 10px rgba(79, 0, 64, 0.25);
 }
@@ -479,13 +480,23 @@ button:disabled {
 
 .dist-main {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   width: 100%;
   max-width: 560px;
   margin: 0 auto;
-  padding: 14px 14px 110px;
+  padding: 8px 12px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 10px;
+}
+
+.dist-main .section-head {
+  margin-bottom: 6px;
+}
+
+.dist-main .section-head h2 {
+  font-size: 0.9rem;
 }
 
 .section-head {
@@ -503,36 +514,36 @@ button:disabled {
 }
 
 .section-hint {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
   font-weight: 600;
 }
 
-/* Visual Selection Tiles */
+/* Visual Selection Tiles (Compact no-scroll mobile layout) */
 .person-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
+  gap: 8px;
 }
 
 .product-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
+  gap: 8px;
 }
 
 .tile-btn {
   position: relative;
   background: var(--surface);
-  border: 2.5px solid var(--border);
-  border-radius: 18px;
-  padding: 12px 10px;
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  padding: 7px 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 104px;
+  gap: 3px;
+  min-height: 68px;
   box-shadow: var(--shadow-sm);
   color: var(--tile-color, var(--brand));
   user-select: none;
@@ -541,22 +552,22 @@ button:disabled {
 .tile-btn.tile-wide {
   grid-column: 1 / -1;
   flex-direction: row;
-  min-height: 76px;
-  gap: 14px;
-  padding: 12px 18px;
+  min-height: 48px;
+  gap: 10px;
+  padding: 6px 14px;
 }
 
 .tile-icon {
-  width: 48px;
-  height: 48px;
+  width: 30px;
+  height: 30px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .tile-wide .tile-icon {
-  width: 44px;
-  height: 44px;
+  width: 28px;
+  height: 28px;
 }
 
 .tile-icon svg {
@@ -565,26 +576,26 @@ button:disabled {
 }
 
 .tile-label {
-  font-size: 1rem;
+  font-size: 0.86rem;
   font-weight: 800;
   color: var(--text);
   text-align: center;
-  line-height: 1.15;
+  line-height: 1.12;
 }
 
 .tile-check {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 24px;
-  height: 24px;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: var(--border);
   color: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.85rem;
+  font-size: 0.72rem;
   font-weight: 900;
   transition: all 0.12s ease;
 }
@@ -592,7 +603,7 @@ button:disabled {
 .tile-btn.selected {
   border-color: var(--tile-color);
   background: var(--tile-bg);
-  box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.14), 0 0 0 2px var(--tile-color);
+  box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.14), 0 0 0 2px var(--tile-color);
 }
 
 .tile-btn.selected .tile-check {
@@ -612,17 +623,13 @@ button:disabled {
 .prod-toallitas{ --tile-color: #0D9488; --tile-bg: #CCFBF1; }
 .prod-sirius   { --tile-color: #B45309; --tile-bg: linear-gradient(135deg, #FEF9C3 0%, #FDE68A 100%); }
 
-/* Sticky Save Footer */
+/* Fixed Bottom Save Bar (always outside scroll) */
 .dist-footer {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: rgba(244, 246, 249, 0.94);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  flex-shrink: 0;
+  background: var(--surface);
   border-top: 1px solid var(--border);
-  padding: 10px 14px max(12px, env(safe-area-inset-bottom));
+  padding: 8px 12px max(10px, env(safe-area-inset-bottom));
+  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
   z-index: 25;
 }
 
@@ -634,8 +641,8 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 14px 18px;
-  border-radius: 16px;
+  padding: 11px 16px;
+  border-radius: 14px;
   background: var(--success);
   color: #fff;
   box-shadow: 0 6px 18px rgba(5, 150, 105, 0.32);
@@ -648,16 +655,16 @@ button:disabled {
 }
 
 .btn-save-main {
-  font-size: 1.25rem;
+  font-size: 1.15rem;
   font-weight: 900;
   letter-spacing: 0.04em;
 }
 
 .btn-save-sub {
-  font-size: 0.8rem;
+  font-size: 0.76rem;
   font-weight: 600;
   opacity: 0.92;
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 /* Flash animation when saved */
