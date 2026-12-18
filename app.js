@@ -1578,12 +1578,6 @@ function bindEvents() {
     staffPinModal.classList.add('hidden');
     activePinTargetStaff = null;
   });
-  staffPinModal.addEventListener('click', (e) => {
-    if (e.target === staffPinModal) {
-      staffPinModal.classList.add('hidden');
-      activePinTargetStaff = null;
-    }
-  });
 
   adminLoginForm.addEventListener('submit', handleAdminLogin);
   createIntForm.addEventListener('submit', handleCreateIntervention);
@@ -1615,12 +1609,6 @@ function bindEvents() {
     editIntModal.classList.add('hidden');
     activeEditIntervention = null;
   });
-  editIntModal.addEventListener('click', (e) => {
-    if (e.target === editIntModal) {
-      editIntModal.classList.add('hidden');
-      activeEditIntervention = null;
-    }
-  });
 
   document.getElementById('btn-close-detail').addEventListener('click', () => detailModal.classList.add('hidden'));
   detailModal.addEventListener('click', (e) => {
@@ -1631,12 +1619,6 @@ function bindEvents() {
   document.getElementById('btn-close-report-modal').addEventListener('click', () => {
     closeReportModal.classList.add('hidden');
     activeCloseContext = null;
-  });
-  closeReportModal.addEventListener('click', (e) => {
-    if (e.target === closeReportModal) {
-      closeReportModal.classList.add('hidden');
-      activeCloseContext = null;
-    }
   });
 
   bloque42Form.addEventListener('submit', handleBloque42Submit);
@@ -1653,12 +1635,6 @@ function bindEvents() {
   document.getElementById('btn-close-b42-modal').addEventListener('click', () => {
     bloque42Modal.classList.add('hidden');
     activeCloseContext = null;
-  });
-  bloque42Modal.addEventListener('click', (e) => {
-    if (e.target === bloque42Modal) {
-      bloque42Modal.classList.add('hidden');
-      activeCloseContext = null;
-    }
   });
 
   window.addEventListener('online', () => {
