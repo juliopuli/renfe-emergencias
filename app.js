@@ -1,6 +1,6 @@
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js';
-import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionDocx } from './report.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=11';
+import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=11';
+import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionDocx } from './report.js?v=11';
 
 // ==================== STORAGE KEYS ====================
 const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';

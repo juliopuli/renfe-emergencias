@@ -1,4 +1,4 @@
-const CACHE_NAME = 'renfe-emergencias-cloud-v10';
+const CACHE_NAME = 'renfe-emergencias-cloud-v11';
 const APP_SHELL = [
   './',
   './index.html',
@@ -43,9 +43,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with offline fallback to cached app shell
+  // Network-first (bypassing stale HTTP cache) with offline fallback
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((res) => {
         if (res.ok) {
           const clone = res.clone();
