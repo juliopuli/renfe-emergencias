@@ -25,16 +25,21 @@ const state = {
 
 // ==================== DOM REFS ====================
 const views = {
+  operatorWelcome: document.getElementById('view-operator-welcome'),
   operatorPin: document.getElementById('view-operator-pin'),
   operatorDist: document.getElementById('view-operator-distribute'),
   adminLogin: document.getElementById('view-admin-login'),
   adminDashboard: document.getElementById('view-admin-dashboard'),
 };
 
+const welcomeNameForm = document.getElementById('welcome-name-form');
+const operatorNameInput = document.getElementById('operator-name-input');
+const welcomeNameError = document.getElementById('welcome-name-error');
+const pinOperatorChip = document.getElementById('pin-operator-chip');
+
 const pinBoxes = Array.from(document.querySelectorAll('#pin-dots .pin-box'));
 const pinErrorEl = document.getElementById('pin-error');
 const btnJoinPin = document.getElementById('btn-join-pin');
-const operatorAliasInput = document.getElementById('operator-alias-input');
 
 const distScreenEl = document.querySelector('.dist-screen');
 const distPinBadge = document.getElementById('dist-pin-badge');
@@ -224,16 +229,31 @@ function handleKeypadPress(key) {
   renderPinBoxes();
 }
 
+function handleWelcomeSubmit(e) {
+  e.preventDefault();
+  welcomeNameError.classList.add('hidden');
+  const name = operatorNameInput.value.trim();
+  if (!name) {
+    welcomeNameError.textContent = 'Por favor, escribe tu nombre para continuar';
+    welcomeNameError.classList.remove('hidden');
+    operatorNameInput.focus();
+    return;
+  }
+  state.operatorAlias = name;
+  localStorage.setItem(STORAGE_OPERATOR_ALIAS, name);
+  pinOperatorChip.textContent = name;
+  state.pinInput = '';
+  showPinError('');
+  renderPinBoxes();
+  showView('operatorPin');
+}
+
 async function joinInterventionByPin() {
   if (state.pinInput.length < 4) return;
 
   btnJoinPin.disabled = true;
   btnJoinPin.textContent = 'Comprobando PIN...';
   showPinError('');
-
-  const alias = operatorAliasInput.value.trim();
-  state.operatorAlias = alias;
-  localStorage.setItem(STORAGE_OPERATOR_ALIAS, alias);
 
   try {
     const data = await callRpc('operator_join', { p_pin: state.pinInput }, 7000);
@@ -797,6 +817,14 @@ async function copyText(text) {
 
 // ==================== EVENT WIRING ====================
 function bindEvents() {
+  welcomeNameForm.addEventListener('submit', handleWelcomeSubmit);
+
+  document.getElementById('btn-back-to-welcome').addEventListener('click', () => {
+    operatorNameInput.value = state.operatorAlias;
+    welcomeNameError.classList.add('hidden');
+    showView('operatorWelcome');
+  });
+
   document.querySelector('.keypad').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-key]');
     if (!btn) return;
@@ -805,7 +833,6 @@ function bindEvents() {
 
   window.addEventListener('keydown', (e) => {
     if (!views.operatorPin.classList.contains('active')) return;
-    if (document.activeElement === operatorAliasInput) return;
 
     if (/^\d$/.test(e.key)) {
       e.preventDefault();
@@ -831,15 +858,17 @@ function bindEvents() {
     state.activeIntervention = null;
     localStorage.removeItem(STORAGE_ACTIVE_INT);
     resetDistributionSelections();
-    showView('operatorPin');
+    pinOperatorChip.textContent = state.operatorAlias || 'Operador';
+    showView(state.operatorAlias ? 'operatorPin' : 'operatorWelcome');
   });
 
   document.getElementById('btn-goto-admin').addEventListener('click', openAdminArea);
+  document.getElementById('btn-goto-admin-from-pin').addEventListener('click', openAdminArea);
   document.getElementById('btn-back-to-operator').addEventListener('click', () => {
     if (state.activeIntervention) {
       openDistributionScreen();
     } else {
-      showView('operatorPin');
+      showView('operatorWelcome');
     }
   });
 
@@ -847,14 +876,14 @@ function bindEvents() {
     if (state.activeIntervention) {
       openDistributionScreen();
     } else {
-      showView('operatorPin');
+      showView('operatorWelcome');
     }
   });
 
   document.getElementById('btn-admin-logout').addEventListener('click', () => {
     state.adminPin = '';
     sessionStorage.removeItem(STORAGE_ADMIN_PIN);
-    showView('operatorPin');
+    showView('operatorWelcome');
     showToast('Sesión de gestor cerrada');
   });
 
@@ -908,7 +937,8 @@ function registerServiceWorker() {
 
 // ==================== BOOTSTRAP ====================
 function init() {
-  operatorAliasInput.value = state.operatorAlias;
+  operatorNameInput.value = state.operatorAlias;
+  pinOperatorChip.textContent = state.operatorAlias || 'Operador';
   buildDistributionGrids();
   renderPinBoxes();
   bindEvents();
@@ -917,7 +947,7 @@ function init() {
   if (state.activeIntervention) {
     openDistributionScreen();
   } else {
-    showView('operatorPin');
+    showView('operatorWelcome');
   }
 }
 

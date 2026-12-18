@@ -198,6 +198,97 @@ button:disabled {
   gap: 14px;
 }
 
+/* ==================== VIEW 0: WELCOME / LOGOS & NAME ==================== */
+.welcome-screen {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, var(--brand) 0%, var(--brand-dark) 170px, var(--bg) 170px);
+  padding-bottom: env(safe-area-inset-bottom, 20px);
+}
+
+.welcome-card {
+  width: 100%;
+  max-width: 440px;
+  margin: 14px auto 24px;
+  background: var(--surface);
+  border-radius: 24px;
+  padding: 24px 20px 26px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+@media (max-width: 460px) {
+  .welcome-card {
+    margin: 10px 12px 20px;
+    width: auto;
+  }
+}
+
+.partners-showcase {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #F8FAFC;
+  border: 1.5px solid var(--border);
+  border-radius: 18px;
+  padding: 16px 14px;
+}
+
+.partner-box {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.partner-svg {
+  width: 100%;
+  max-width: 165px;
+  height: 54px;
+  display: block;
+}
+
+.partners-divider {
+  width: 1.5px;
+  height: 44px;
+  background: #CBD5E1;
+  flex-shrink: 0;
+}
+
+.welcome-prompt {
+  text-align: center;
+}
+
+.welcome-prompt h2 {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.welcome-prompt p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.operator-top-chip {
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 999px;
+  max-width: 48vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ==================== VIEW 1: OPERATOR PIN ==================== */
 .pin-screen {
   min-height: 100dvh;

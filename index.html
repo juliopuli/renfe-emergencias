@@ -6,23 +6,23 @@
   <meta name="theme-color" content="#70005B" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Asistencia en Vía — Reparto Emergencias</title>
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=2" />
+  <title>Asistencia en Vía — Renfe &amp; Cruz Roja</title>
+  <link rel="manifest" href="./manifest.json?v=3" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg?v=3" />
+  <link rel="apple-touch-icon" href="./icon.svg?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
 </head>
 <body>
   <div id="app">
-    <!-- ==================== VIEW 1: OPERATOR PIN ENTRY ==================== -->
-    <section id="view-operator-pin" class="view active" aria-label="Acceso de operador por PIN">
-      <div class="pin-screen">
+    <!-- ==================== VIEW 0: WELCOME / OPERATOR NAME ==================== -->
+    <section id="view-operator-welcome" class="view active" aria-label="Pantalla principal de acceso">
+      <div class="welcome-screen">
         <header class="brand-header">
           <div class="brand-badge">
-            <img src="./icon.svg" alt="" class="brand-logo" />
+            <img src="./icon.svg?v=3" alt="Renfe y Cruz Roja" class="brand-logo" />
             <div>
               <h1>Asistencia en Vía</h1>
-              <p class="subtitle">Reparto de emergencias</p>
+              <p class="subtitle">Emergencias ferroviarias</p>
             </div>
           </div>
           <button id="btn-goto-admin" class="btn-ghost-sm" type="button">
@@ -30,9 +30,68 @@
           </button>
         </header>
 
+        <main class="welcome-card">
+          <div class="partners-showcase" aria-label="Renfe y Cruz Roja">
+            <div class="partner-box partner-renfe">
+              <svg viewBox="0 0 180 64" class="partner-svg" aria-label="Renfe">
+                <text x="90" y="47" text-anchor="middle" fill="#70005B" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-style="italic" font-size="48" letter-spacing="-1.5">renfe</text>
+              </svg>
+            </div>
+            <div class="partners-divider" aria-hidden="true"></div>
+            <div class="partner-box partner-cruzroja">
+              <svg viewBox="0 0 190 64" class="partner-svg" aria-label="Cruz Roja">
+                <g transform="translate(32, 32)">
+                  <rect x="-8" y="-22" width="16" height="44" rx="2.5" fill="#E30613"/>
+                  <rect x="-22" y="-8" width="44" height="16" rx="2.5" fill="#E30613"/>
+                </g>
+                <text x="64" y="29" fill="#1E293B" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="18">Cruz Roja</text>
+                <text x="64" y="47" fill="#64748B" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="11.5" letter-spacing="0.4">EMERGENCIAS</text>
+              </svg>
+            </div>
+          </div>
+
+          <div class="welcome-prompt">
+            <h2>Identificación del operador</h2>
+            <p>Escribe tu nombre para comenzar el reparto</p>
+          </div>
+
+          <form id="welcome-name-form" class="stack-md">
+            <div class="field">
+              <label for="operator-name-input">Tu nombre</label>
+              <input
+                id="operator-name-input"
+                type="text"
+                maxlength="40"
+                placeholder="Ej: Ana García, Equipo 1..."
+                autocomplete="name"
+                required
+              />
+            </div>
+            <div id="welcome-name-error" class="inline-error hidden" role="alert"></div>
+            <button id="btn-continue-name" class="btn-primary btn-lg" type="submit">
+              Continuar al PIN →
+            </button>
+          </form>
+        </main>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 1: OPERATOR PIN ENTRY ==================== -->
+    <section id="view-operator-pin" class="view" aria-label="Acceso de operador por PIN">
+      <div class="pin-screen">
+        <header class="brand-header">
+          <button id="btn-back-to-welcome" class="btn-ghost-sm" type="button">
+            ← Nombre
+          </button>
+          <span id="pin-operator-chip" class="operator-top-chip">Operador</span>
+          <button id="btn-goto-admin-from-pin" class="btn-ghost-sm" type="button">
+            Gestor
+          </button>
+        </header>
+
         <main class="pin-card">
           <div class="pin-prompt">
-            <span class="pill-tag">Operador</span>
+            <span class="pill-tag">Paso 2 · PIN</span>
             <h2>Introduce el PIN de la intervención</h2>
             <p>Te lo facilitará el gestor de la emergencia</p>
           </div>
@@ -59,17 +118,6 @@
             <button type="button" class="key-btn key-action" data-key="clear" aria-label="Borrar todo">C</button>
             <button type="button" class="key-btn" data-key="0">0</button>
             <button type="button" class="key-btn key-action" data-key="back" aria-label="Borrar último">⌫</button>
-          </div>
-
-          <div class="operator-alias-row">
-            <label for="operator-alias-input">Tu nombre o equipo (opcional)</label>
-            <input
-              id="operator-alias-input"
-              type="text"
-              maxlength="40"
-              placeholder="Ej: Equipo 1, Ana..."
-              autocomplete="name"
-            />
           </div>
 
           <button id="btn-join-pin" class="btn-primary btn-lg" type="button" disabled>
@@ -130,7 +178,7 @@
     <section id="view-admin-login" class="view" aria-label="Acceso de gestor">
       <div class="admin-login-screen">
         <header class="simple-topbar">
-          <button id="btn-back-to-operator" class="btn-ghost-sm" type="button">← Operador</button>
+          <button id="btn-back-to-operator" class="btn-ghost-sm" type="button">← Inicio</button>
           <span class="topbar-label">Acceso Gestor</span>
         </header>
 
@@ -165,7 +213,7 @@
       <div class="admin-screen">
         <header class="admin-topbar">
           <div class="brand-badge">
-            <img src="./icon.svg" alt="" class="brand-logo-sm" />
+            <img src="./icon.svg?v=3" alt="Renfe y Cruz Roja" class="brand-logo-sm" />
             <div>
               <h1>Panel de Gestor</h1>
               <p class="subtitle">Emergencias en vía · Nube</p>
@@ -252,6 +300,6 @@
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=3"></script>
 </body>
 </html>
