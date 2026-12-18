@@ -1166,26 +1166,11 @@ async function openInterventionDetail(id) {
         <span class="mini-chip">✨ Manta Sirius: <strong>${s.productos.manta_sirius}</strong></span>
       </div>
 
-      <div class="report-placeholder" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-        <span><strong>Informe oficial Word (.docx):</strong> rellena Bloque 1 y genera el documento con Bloques 2, 4.2, 5.1, 5.2 y 6.</span>
-        <button type="button" class="btn-primary" style="width:auto;" id="btn-detail-generate-word">
-          📄 Generar informe Word
-        </button>
-      </div>
-
       <div>
         <h3 style="margin:0 0 8px;font-size:0.98rem;">Últimos registros (${dists.length})</h3>
         ${rowsHtml}
       </div>
     `;
-
-    const detailWordBtn = document.getElementById('btn-detail-generate-word');
-    if (detailWordBtn) {
-      detailWordBtn.addEventListener('click', () => {
-        detailModal.classList.add('hidden');
-        openCloseReportModal(intv, intv.status === 'active' ? 'close' : 'report');
-      });
-    }
   } catch {
     detailModalBody.innerHTML = '<p class="inline-error">Error de conexión al cargar el detalle</p>';
   }
