@@ -1603,16 +1603,23 @@ function openCloseReportModal(intervention, mode = 'close') {
   activeCloseContext = { intervention, mode, bloque1: null };
   closeReportError.classList.add('hidden');
 
-  const saved = loadJson(`renfe_bloque1_${intervention.id}`, null) || {};
+  const cloudB1 = intervention.report_data && intervention.report_data.bloque1
+    ? intervention.report_data.bloque1
+    : null;
+  const saved = cloudB1 || loadJson(`renfe_bloque1_${intervention.id}`, null) || {};
+  const hasSaved = Boolean(cloudB1 || Object.keys(saved).length > 0);
   const todayIso = new Date().toISOString().slice(0, 10);
   const nowHm = new Date().toTimeString().slice(0, 5);
 
   const defaults = {
     ubicacion: intervention.location || intervention.title || '',
-    fecha: saved.fecha ?? todayIso,
-    hora_desactivacion: saved.hora_desactivacion ?? (mode === 'close' ? nowHm : ''),
+    fecha: hasSaved ? (saved.fecha ?? '') : todayIso,
+    hora_desactivacion: hasSaved ? (saved.hora_desactivacion ?? '') : (mode === 'close' ? nowHm : ''),
     ...saved,
   };
+  if (!defaults.ubicacion) {
+    defaults.ubicacion = intervention.location || intervention.title || '';
+  }
 
   closeModalBadge.textContent = `PIN ${intervention.pin} · Paso 1 de 2 (Bloque 1)`;
   closeModalTitle.textContent = mode === 'close'
@@ -1664,7 +1671,10 @@ function openBloque42Modal() {
   b42Error.classList.add('hidden');
 
   const autoDefaults = buildDefaultBloque42(intervention.stats);
-  const savedB42 = loadJson(`renfe_bloque42_${intervention.id}`, null);
+  const cloudB42 = intervention.report_data && intervention.report_data.bloque42
+    ? intervention.report_data.bloque42
+    : null;
+  const savedB42 = cloudB42 || loadJson(`renfe_bloque42_${intervention.id}`, null);
 
   // Combinar: si ya se guardó antes, respetarlo; pero si hay datos nuevos detectados automáticamente y estaba vacío, pre-marcarlo
   const merged = {};
@@ -1730,18 +1740,22 @@ async function handleBloque42Submit(e) {
   }
 
   saveJson(`renfe_bloque42_${intervention.id}`, bloque42);
+  const reportPayload = {
+    bloque1: bloque1 || {},
+    bloque42,
+  };
 
   try {
-    // 1. Cerrar la intervención en Supabase si estamos en modo cierre
-    if (mode === 'close') {
-      const closeRes = await callRpc('admin_set_intervention_status', {
-        p_admin_pin: state.adminPin,
-        p_id: intervention.id,
-        p_status: 'closed',
-      }, 6000);
-      if (!closeRes.ok) {
-        throw new Error(closeRes.error || 'No se pudo cerrar la intervención');
-      }
+    // 1. Guardar report_data en Supabase (y cerrar si estamos en modo cierre)
+    const statusToSet = mode === 'close' ? 'closed' : (intervention.status || 'closed');
+    const closeRes = await callRpc('admin_set_intervention_status', {
+      p_admin_pin: state.adminPin,
+      p_id: intervention.id,
+      p_status: statusToSet,
+      p_report_data: reportPayload,
+    }, 6000);
+    if (!closeRes.ok) {
+      throw new Error(closeRes.error || 'No se pudo guardar el informe en la nube');
     }
 
     // 2. Obtener detalle completo y registros desde Supabase
