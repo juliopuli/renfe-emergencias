@@ -14,6 +14,9 @@ import os
 import re
 import glob
 import cairo
+from qr_encoder import encode_qr
+
+APP_INSTALL_URL = 'https://juliopuli.github.io/renfe-emergencias/?instalar=1'
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 SHOTS_DIR = os.path.join(os.path.dirname(__file__), 'screenshots')
@@ -328,8 +331,53 @@ def draw_tip_box(ctx, x, y, w, title, body, bg=GREEN_BG, border_col=GREEN, title
     return y + h
 
 
+def draw_qr_card(ctx, x, y, w, qr_size=82):
+    """Dibuja una tarjeta con el código QR vectorial de acceso e instalación rápida."""
+    grid = encode_qr(APP_INSTALL_URL)
+    n = len(grid)
+    quiet = 3
+    total_mods = n + quiet * 2
+    mod_px = qr_size / total_mods
+
+    h = max(qr_size + 18, 98)
+
+    rounded_rect(ctx, x, y, w, h, 10)
+    ctx.set_source_rgb(*PURPLE_LIGHT)
+    ctx.fill()
+    rounded_rect(ctx, x, y, w, h, 10)
+    ctx.set_source_rgb(*PURPLE)
+    ctx.set_line_width(1.3)
+    ctx.stroke()
+
+    # White QR box
+    qx = x + 10
+    qy = y + (h - qr_size) / 2
+    rounded_rect(ctx, qx - 2, qy - 2, qr_size + 4, qr_size + 4, 6)
+    ctx.set_source_rgb(*WHITE)
+    ctx.fill()
+
+    ctx.set_source_rgb(*DARK)
+    for r in range(n):
+        for c in range(n):
+            if grid[r][c]:
+                ctx.rectangle(qx + (c + quiet) * mod_px, qy + (r + quiet) * mod_px,
+                              mod_px + 0.15, mod_px + 0.15)
+    ctx.fill()
+
+    # Text to the right of QR
+    tx = qx + qr_size + 12
+    tw = (x + w - 10) - tx
+    cy = draw_wrapped(ctx, 'Escanea para abrir e instalar «Renfe - CRE»', tx, y + 20, tw, 12.5,
+                      color=PURPLE, size=9.4, bold=True)
+    cy = draw_wrapped(ctx, 'Apunta con la cámara del móvil: abre la app y muestra la guía directa para añadirla a tu pantalla de inicio (Android y iPhone).',
+                      tx, cy + 2, tw, 11.2, color=DARK, size=8.3, bold=False)
+    display_url = APP_INSTALL_URL if w >= 350 else 'juliopuli.github.io/renfe-emergencias'
+    draw_wrapped(ctx, display_url, tx, cy + 3, tw, 10.5, color=MUTED, size=7.4, bold=False)
+    return y + h
+
+
 def build_single_phone_page(ctx, role_title, page_num, total_pages, version,
-                            sec_title, sec_sub, img_name, callouts, tip=None):
+                            sec_title, sec_sub, img_name, callouts, tip=None, show_qr=False):
     draw_header_footer(ctx, role_title, page_num, total_pages, version)
     top_y = draw_section_banner(ctx, sec_title, sec_sub, y=80)
 
@@ -343,16 +391,21 @@ def build_single_phone_page(ctx, role_title, page_num, total_pages, version,
     end_y = draw_callout_panel(ctx, phone_x, phone_y, pw, ph, callouts, panel_x, panel_w)
 
     if tip:
-        tip_y = max(end_y + 4, phone_y + ph + 14)
-        # If tip fits in right panel neatly, put it there; else full width below phone
         if end_y + 85 <= PAGE_H - 44:
-            draw_tip_box(ctx, panel_x, end_y + 4, panel_w, tip['title'], tip['body'],
-                         bg=tip.get('bg', GREEN_BG), border_col=tip.get('border', GREEN),
-                         title_col=tip.get('color', GREEN))
+            end_y = draw_tip_box(ctx, panel_x, end_y + 4, panel_w, tip['title'], tip['body'],
+                                 bg=tip.get('bg', GREEN_BG), border_col=tip.get('border', GREEN),
+                                 title_col=tip.get('color', GREEN))
         else:
             draw_tip_box(ctx, 32, phone_y + ph + 16, PAGE_W - 64, tip['title'], tip['body'],
                          bg=tip.get('bg', GREEN_BG), border_col=tip.get('border', GREEN),
                          title_col=tip.get('color', GREEN))
+
+    if show_qr:
+        qr_y = max(end_y + 10, phone_y + ph - 104)
+        if qr_y + 104 <= PAGE_H - 44:
+            draw_qr_card(ctx, panel_x, qr_y, panel_w, qr_size=82)
+        else:
+            draw_qr_card(ctx, 32, phone_y + ph + 14, PAGE_W - 64, qr_size=80)
 
 
 def build_operator_manual(version):
@@ -466,7 +519,8 @@ def build_operator_manual(version):
                 'title': 'Botón GRABAR (fijo abajo)',
                 'desc': 'Se pone verde al marcar persona + productos. Al pulsarlo guarda el registro y deja la pantalla en blanco lista para la siguiente persona.'
             },
-        ]
+        ],
+        show_qr=True
     )
     ctx.show_page()
     surf.finish()
@@ -587,16 +641,16 @@ def build_gestor_manual(version):
         y=80
     )
 
-    p_w = 212
-    p1_x = 46
-    p2_x = PAGE_W - 46 - p_w
-    p_y = top_y + 18
+    p_w = 186
+    p1_x = 58
+    p2_x = PAGE_W - 58 - p_w
+    p_y = top_y + 16
 
     # Labels above each phone
     draw_badge(ctx, p1_x + 12, p_y - 10, 1, color=PURPLE)
-    draw_wrapped(ctx, 'Paso 1: Bloque 1', p1_x + 28, p_y - 6, p_w - 28, 12, color=PURPLE, size=10.2, bold=True)
+    draw_wrapped(ctx, 'Paso 1: Bloque 1', p1_x + 28, p_y - 6, p_w - 28, 12, color=PURPLE, size=10.0, bold=True)
     draw_badge(ctx, p2_x + 12, p_y - 10, 2, color=RED)
-    draw_wrapped(ctx, 'Paso 2: Bloque 4.2', p2_x + 28, p_y - 6, p_w - 28, 12, color=RED, size=10.2, bold=True)
+    draw_wrapped(ctx, 'Paso 2: Bloque 4.2', p2_x + 28, p_y - 6, p_w - 28, 12, color=RED, size=10.0, bold=True)
 
     _, ph = draw_phone_screenshot(ctx, '07_close_b1.png', p1_x, p_y + 6, p_w)
     draw_phone_screenshot(ctx, '08_close_b42.png', p2_x, p_y + 6, p_w)
@@ -606,20 +660,22 @@ def build_gestor_manual(version):
     draw_arrow(ctx, p1_x + p_w + 8, mid_y, p2_x - 8, mid_y, color=GREEN)
 
     # Explanation cards below the two phones
-    info_y = p_y + ph + 24
-    box_w = (PAGE_W - 64 - 14) / 2
-    draw_tip_box(
+    info_y = p_y + ph + 16
+    box_w = (PAGE_W - 64 - 12) / 2
+    y1 = draw_tip_box(
         ctx, 32, info_y, box_w,
         '① Bloque 1 (Identificación)',
         'Rellena las 12 preguntas del Bloque 1. Cualquier campo que dejes vacío aparecerá en blanco en el Word. Todo queda guardado en la nube: si reabres y vuelves a cerrar, aparecerá prerrelleno.',
         bg=PURPLE_LIGHT, border_col=PURPLE, title_col=PURPLE
     )
-    draw_tip_box(
-        ctx, 32 + box_w + 14, info_y, box_w,
+    y2 = draw_tip_box(
+        ctx, 32 + box_w + 12, info_y, box_w,
         '② Bloque 4.2 y compartir Word',
-        'Ya vienen marcadas las prestaciones detectadas automáticamente. Al guardar genera «AAAA_MM_DD Intervención Renfe <lugar>.docx» (Bloques 1, 2, 4.2, 5.1, 5.2 y 6) y en móvil abre directamente el menú Compartir (WhatsApp, Correo, Archivos); en PC lo descarga.',
+        'Ya vienen marcadas las prestaciones detectadas automáticamente. Al guardar genera «AAAA_MM_DD Intervención Renfe <lugar>.docx» (Bloques 1, 2, 4.2, 5.1, 5.2 y 6) y en móvil abre directamente Compartir (WhatsApp, Correo); en PC lo descarga.',
         bg=GREEN_BG, border_col=GREEN, title_col=GREEN
     )
+
+    draw_qr_card(ctx, 32, max(y1, y2) + 12, PAGE_W - 64, qr_size=82)
 
     ctx.show_page()
     surf.finish()
@@ -727,7 +783,8 @@ def build_admin_manual(version):
                 'title': 'Cambiar PIN o Eliminar acceso',
                 'desc': 'Si un gestor olvida su PIN, pulsa «Cambiar PIN» para asignarle uno nuevo de 6 dígitos (se verá visible hasta que vuelva a entrar). Usa «Eliminar» para revocar su acceso.'
             },
-        ]
+        ],
+        show_qr=True
     )
     ctx.show_page()
     surf.finish()

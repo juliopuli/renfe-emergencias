@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png?v=10" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=10" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg?v=10" />
-  <link rel="stylesheet" href="./styles.css?v=1.1.0" />
+  <link rel="stylesheet" href="./styles.css?v=1.2.0" />
 </head>
 <body>
   <div id="app">
@@ -75,7 +75,7 @@
               Continuar al PIN →
             </button>
           </form>
-          <p id="app-version-tag" class="version-tag">v1.1.0</p>
+          <p id="app-version-tag" class="version-tag">v1.2.0</p>
         </main>
       </div>
     </section>
@@ -577,11 +577,28 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL: PWA INSTALL GUIDE (?instalar=1) ==================== -->
+    <div id="install-pwa-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="install-pwa-title">
+      <div class="modal-sheet" style="max-width:440px;">
+        <header class="modal-header">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <img src="./icon.svg?v=10" alt="Renfe - CRE" style="width:36px;height:36px;border-radius:9px;" />
+            <div>
+              <span class="pin-mini-badge">Instalación rápida</span>
+              <h2 id="install-pwa-title">Añadir «Renfe - CRE» al móvil</h2>
+            </div>
+          </div>
+          <button id="btn-close-install-modal" class="btn-ghost-sm" type="button">✕</button>
+        </header>
+        <div id="install-pwa-body" class="modal-body"></div>
+      </div>
+    </div>
+
     <!-- ==================== TOAST NOTIFICATION ==================== -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script type="module" src="./app.js?v=1.1.0"></script>
+  <script type="module" src="./app.js?v=1.2.0"></script>
 </body>
 </html>

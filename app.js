@@ -1,6 +1,6 @@
-import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.1.0';
-import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.1.0';
-import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionDocx } from './report.js?v=1.1.0';
+import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.2.0';
+import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.2.0';
+import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionDocx } from './report.js?v=1.2.0';
 
 // ==================== STORAGE KEYS ====================
 const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';
@@ -2258,6 +2258,100 @@ function bindEvents() {
   }, 12000);
 }
 
+const installPwaModal = document.getElementById('install-pwa-modal');
+const installPwaBody = document.getElementById('install-pwa-body');
+let deferredInstallPrompt = null;
+
+// ==================== PWA INSTALL PROMPT (?instalar=1) ====================
+function isRunningStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function isIOSDevice() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+function openInstallPwaModal() {
+  if (isRunningStandalone()) return;
+
+  if (deferredInstallPrompt) {
+    installPwaBody.innerHTML = `
+      <p style="margin:0;font-size:0.92rem;color:var(--text);">
+        Instala <strong>Renfe - CRE</strong> en la pantalla de inicio de tu teléfono para abrirla con un toque y usarla incluso sin cobertura en la vía.
+      </p>
+      <button id="btn-trigger-native-install" type="button" class="btn-primary btn-lg">
+        📲 Añadir a pantalla de inicio ahora
+      </button>
+      <button id="btn-dismiss-install-inner" type="button" class="btn-secondary">Ahora no</button>
+    `;
+    document.getElementById('btn-trigger-native-install').addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice.catch(() => null);
+      deferredInstallPrompt = null;
+      installPwaModal.classList.add('hidden');
+      if (choice && choice.outcome === 'accepted') {
+        showToast('✓ App «Renfe - CRE» añadida a tu pantalla de inicio', 'success', 3200);
+      }
+    });
+  } else if (isIOSDevice()) {
+    installPwaBody.innerHTML = `
+      <p style="margin:0;font-size:0.92rem;color:var(--text);">
+        En <strong>iPhone / iPad (Safari)</strong> sigue estos 2 pasos para instalar <strong>Renfe - CRE</strong>:
+      </p>
+      <div class="card" style="padding:12px 14px;background:#F8FAFC;display:flex;flex-direction:column;gap:8px;font-size:0.9rem;">
+        <div><strong>1.</strong> Pulsa el botón <strong>Compartir</strong> (cuadrado con flecha hacia arriba <strong>↑</strong>) en la barra inferior de Safari.</div>
+        <div><strong>2.</strong> Desliza hacia abajo y pulsa <strong>«Añadir a pantalla de inicio»</strong> → <strong>Añadir</strong>.</div>
+      </div>
+      <button id="btn-dismiss-install-inner" type="button" class="btn-primary">Entendido</button>
+    `;
+  } else {
+    installPwaBody.innerHTML = `
+      <p style="margin:0;font-size:0.92rem;color:var(--text);">
+        Para añadir <strong>Renfe - CRE</strong> a tu pantalla de inicio:
+      </p>
+      <div class="card" style="padding:12px 14px;background:#F8FAFC;display:flex;flex-direction:column;gap:8px;font-size:0.9rem;">
+        <div><strong>1.</strong> Pulsa el menú de tu navegador (<strong>⋮</strong> arriba a la derecha en Chrome/Android).</div>
+        <div><strong>2.</strong> Elige <strong>«Añadir a pantalla de inicio»</strong> o <strong>«Instalar aplicación»</strong>.</div>
+      </div>
+      <button id="btn-dismiss-install-inner" type="button" class="btn-primary">Entendido</button>
+    `;
+  }
+
+  const dismissInner = document.getElementById('btn-dismiss-install-inner');
+  if (dismissInner) {
+    dismissInner.addEventListener('click', () => installPwaModal.classList.add('hidden'));
+  }
+
+  installPwaModal.classList.remove('hidden');
+}
+
+function setupInstallPromptFlow() {
+  const wantsInstall = new URLSearchParams(window.location.search).get('instalar') === '1';
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (wantsInstall && !isRunningStandalone()) {
+      openInstallPwaModal();
+    }
+  });
+
+  document.getElementById('btn-close-install-modal').addEventListener('click', () => {
+    installPwaModal.classList.add('hidden');
+  });
+
+  if (wantsInstall && !isRunningStandalone()) {
+    // Dar un pequeño margen por si Android dispara beforeinstallprompt
+    setTimeout(() => {
+      if (installPwaModal.classList.contains('hidden')) {
+        openInstallPwaModal();
+      }
+    }, 600);
+  }
+}
+
 // ==================== PWA SERVICE WORKER ====================
 function registerServiceWorker() {
   if ('serviceWorker' in navigator) {
@@ -2277,6 +2371,7 @@ function init() {
   renderPinBoxes();
   bindEvents();
   detectBiometricSupport();
+  setupInstallPromptFlow();
   registerServiceWorker();
 
   if (state.activeIntervention) {
