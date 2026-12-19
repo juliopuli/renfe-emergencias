@@ -1,6 +1,6 @@
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20';
-import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=20';
-import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionDocx } from './report.js?v=20';
+import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.0.0';
+import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.0.0';
+import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionDocx } from './report.js?v=1.0.0';
 
 // ==================== STORAGE KEYS ====================
 const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';
@@ -2263,6 +2263,8 @@ function registerServiceWorker() {
 
 // ==================== BOOTSTRAP ====================
 function init() {
+  const verEl = document.getElementById('app-version-tag');
+  if (verEl) verEl.textContent = `v${APP_VERSION}`;
   operatorNameInput.value = state.operatorAlias;
   pinOperatorChip.textContent = state.operatorAlias || 'Operador';
   buildDistributionGrids();
