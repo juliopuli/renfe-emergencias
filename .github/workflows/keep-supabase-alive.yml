@@ -1,0 +1,22 @@
+name: Mantener Supabase activo
+
+on:
+  schedule:
+    # Cada 3 días a las 06:00 UTC para evitar la pausa por 7 días de inactividad
+    - cron: '0 6 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping lectura ligera a Supabase
+        run: |
+          STATUS=$(curl -s -o /tmp/resp.json -w "%{http_code}" \
+            -X POST "https://fzynuzklwiemnkpztfcd.supabase.co/rest/v1/rpc/operator_join" \
+            -H "Content-Type: application/json" \
+            -H "apikey: sb_publishable_8qHMcLc_-GxcsE335j0VCg_Jk64knJj" \
+            -d '{"p_pin":"0000"}')
+          echo "HTTP status: $STATUS"
+          cat /tmp/resp.json
+          test "$STATUS" -eq 200
