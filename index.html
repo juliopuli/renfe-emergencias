@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png?v=10" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=10" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg?v=10" />
-  <link rel="stylesheet" href="./styles.css?v=11" />
+  <link rel="stylesheet" href="./styles.css?v=17" />
 </head>
 <body>
   <div id="app">
@@ -177,36 +177,50 @@
       </div>
     </section>
 
-    <!-- ==================== VIEW 3: ADMIN LOGIN ==================== -->
+    <!-- ==================== VIEW 3: ADMIN LOGIN (6-DIGIT KEYPAD) ==================== -->
     <section id="view-admin-login" class="view" aria-label="Acceso de gestor">
-      <div class="admin-login-screen">
-        <header class="simple-topbar">
+      <div class="pin-screen">
+        <header class="brand-header">
           <button id="btn-back-to-operator" class="btn-ghost-sm" type="button">← Inicio</button>
-          <span class="topbar-label">Acceso Gestor</span>
+          <span class="operator-top-chip">Acceso Gestión</span>
         </header>
 
-        <main class="card admin-login-card">
+        <main class="pin-card">
           <div class="pin-prompt">
-            <span class="pill-tag pill-admin">Gestor / Administrador</span>
-            <h2>Panel de control</h2>
-            <p>Introduce la clave de administrador para gestionar intervenciones</p>
+            <span class="pill-tag pill-admin">Gestor · Admin · SuperAdmin</span>
+            <h2>Introduce tu PIN de 6 dígitos</h2>
+            <p>Te identificaremos automáticamente según tu perfil</p>
           </div>
 
-          <form id="admin-login-form" class="stack-md">
-            <div class="field">
-              <label for="admin-pin-input">Clave / PIN de gestor</label>
-              <input
-                id="admin-pin-input"
-                type="password"
-                inputmode="numeric"
-                autocomplete="current-password"
-                placeholder="Introduce el PIN de gestor"
-                required
-              />
-            </div>
-            <div id="admin-login-error" class="inline-error hidden" role="alert"></div>
-            <button type="submit" class="btn-primary btn-lg">Entrar al panel</button>
-          </form>
+          <div id="admin-pin-dots" class="pin-dots pin-dots-6" aria-live="polite" aria-label="PIN de gestión introducido">
+            <span class="pin-box pin-box-6" data-idx="0"></span>
+            <span class="pin-box pin-box-6" data-idx="1"></span>
+            <span class="pin-box pin-box-6" data-idx="2"></span>
+            <span class="pin-box pin-box-6" data-idx="3"></span>
+            <span class="pin-box pin-box-6" data-idx="4"></span>
+            <span class="pin-box pin-box-6" data-idx="5"></span>
+          </div>
+
+          <div id="admin-login-error" class="inline-error hidden" role="alert"></div>
+
+          <div id="admin-keypad" class="keypad" role="group" aria-label="Teclado numérico de gestión">
+            <button type="button" class="key-btn" data-admin-key="1">1</button>
+            <button type="button" class="key-btn" data-admin-key="2">2</button>
+            <button type="button" class="key-btn" data-admin-key="3">3</button>
+            <button type="button" class="key-btn" data-admin-key="4">4</button>
+            <button type="button" class="key-btn" data-admin-key="5">5</button>
+            <button type="button" class="key-btn" data-admin-key="6">6</button>
+            <button type="button" class="key-btn" data-admin-key="7">7</button>
+            <button type="button" class="key-btn" data-admin-key="8">8</button>
+            <button type="button" class="key-btn" data-admin-key="9">9</button>
+            <button type="button" class="key-btn key-action" data-admin-key="clear" aria-label="Borrar todo">C</button>
+            <button type="button" class="key-btn" data-admin-key="0">0</button>
+            <button type="button" class="key-btn key-action" data-admin-key="back" aria-label="Borrar último">⌫</button>
+          </div>
+
+          <button id="btn-admin-login-submit" class="btn-primary btn-lg" type="button" disabled>
+            Entrar al panel
+          </button>
         </main>
       </div>
     </section>
@@ -352,8 +366,8 @@
                     </select>
                   </div>
                   <div class="field field-full">
-                    <label for="staff-pin">PIN de acceso (opcional, se genera automático si lo dejas vacío)</label>
-                    <input id="staff-pin" type="text" inputmode="numeric" maxlength="12" placeholder="Ej: 458921 (o dejar vacío)" />
+                    <label for="staff-pin">PIN de 6 dígitos (opcional, se genera automático si lo dejas vacío)</label>
+                    <input id="staff-pin" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Ej: 458921 (o dejar vacío)" />
                   </div>
                 </div>
                 <div id="create-staff-error" class="inline-error hidden" role="alert"></div>
@@ -375,20 +389,20 @@
             <section class="card">
               <div class="card-head">
                 <h2>Cambiar mi PIN de acceso</h2>
-                <span class="section-hint">Introduce tu PIN actual y elige el nuevo PIN (entre 4 y 12 caracteres)</span>
+                <span class="section-hint">El PIN debe tener exactamente 6 dígitos numéricos</span>
               </div>
               <form id="change-pin-form" class="stack-md">
                 <div class="field">
-                  <label for="cp-current">PIN actual *</label>
-                  <input id="cp-current" type="password" inputmode="numeric" required placeholder="Tu PIN actual" />
+                  <label for="cp-current">PIN actual (6 dígitos) *</label>
+                  <input id="cp-current" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required placeholder="Tu PIN actual de 6 dígitos" />
                 </div>
                 <div class="field">
-                  <label for="cp-new">Nuevo PIN *</label>
-                  <input id="cp-new" type="password" inputmode="numeric" minlength="4" maxlength="12" required placeholder="Nuevo PIN (mín. 4 dígitos)" />
+                  <label for="cp-new">Nuevo PIN (6 dígitos) *</label>
+                  <input id="cp-new" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required placeholder="Nuevo PIN de 6 dígitos" />
                 </div>
                 <div class="field">
-                  <label for="cp-confirm">Confirmar nuevo PIN *</label>
-                  <input id="cp-confirm" type="password" inputmode="numeric" minlength="4" maxlength="12" required placeholder="Repite el nuevo PIN" />
+                  <label for="cp-confirm">Confirmar nuevo PIN (6 dígitos) *</label>
+                  <input id="cp-confirm" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required placeholder="Repite el nuevo PIN de 6 dígitos" />
                 </div>
                 <div id="change-pin-error" class="inline-error hidden" role="alert"></div>
                 <button type="submit" class="btn-primary">Guardar nuevo PIN</button>
@@ -508,8 +522,8 @@
         </header>
         <form id="staff-pin-modal-form" class="modal-body">
           <div class="field">
-            <label for="staff-new-pin-input">Nuevo PIN (4 a 12 caracteres, o déjalo vacío para generar uno automático)</label>
-            <input id="staff-new-pin-input" type="text" inputmode="numeric" maxlength="12" placeholder="Ej: 654321 (o vacío = automático)" />
+            <label for="staff-new-pin-input">Nuevo PIN de 6 dígitos (o déjalo vacío para generar uno automático)</label>
+            <input id="staff-new-pin-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Ej: 654321 (o vacío = automático)" />
           </div>
           <div id="staff-pin-modal-error" class="inline-error hidden" role="alert"></div>
           <button id="btn-save-staff-pin" type="submit" class="btn-primary btn-lg">Guardar nuevo PIN</button>
@@ -536,6 +550,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script type="module" src="./app.js?v=15"></script>
+  <script type="module" src="./app.js?v=17"></script>
 </body>
 </html>

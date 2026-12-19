@@ -13,6 +13,7 @@ const STORAGE_ADMIN_PIN = 'renfe_admin_pin_session_v1';
 // ==================== STATE ====================
 const state = {
   pinInput: '',
+  adminPinEntry: '',
   activeIntervention: loadJson(STORAGE_ACTIVE_INT, null),
   operatorAlias: localStorage.getItem(STORAGE_OPERATOR_ALIAS) || '',
   selectedPerson: null,
@@ -58,8 +59,9 @@ const productGridEl = document.getElementById('product-grid');
 const btnSaveDist = document.getElementById('btn-save-distribution');
 const btnSaveSub = document.getElementById('btn-save-sub');
 
-const adminLoginForm = document.getElementById('admin-login-form');
-const adminPinInput = document.getElementById('admin-pin-input');
+const adminPinBoxes = Array.from(document.querySelectorAll('#admin-pin-dots .pin-box'));
+const adminKeypadEl = document.getElementById('admin-keypad');
+const btnAdminLoginSubmit = document.getElementById('btn-admin-login-submit');
 const adminLoginError = document.getElementById('admin-login-error');
 
 const createIntForm = document.getElementById('create-intervention-form');
@@ -930,6 +932,31 @@ function switchAdminTab(tabName) {
   }
 }
 
+function renderAdminPinBoxes() {
+  adminPinBoxes.forEach((box, idx) => {
+    const hasChar = idx < state.adminPinEntry.length;
+    box.textContent = hasChar ? '•' : '';
+    box.classList.toggle('filled', hasChar);
+    box.classList.toggle('active-slot', idx === state.adminPinEntry.length);
+  });
+  btnAdminLoginSubmit.disabled = state.adminPinEntry.length < 6;
+}
+
+function handleAdminKeypadPress(key) {
+  adminLoginError.classList.add('hidden');
+  vibrate(15);
+
+  if (key === 'clear') {
+    state.adminPinEntry = '';
+  } else if (key === 'back') {
+    state.adminPinEntry = state.adminPinEntry.slice(0, -1);
+  } else if (/^\d$/.test(key) && state.adminPinEntry.length < 6) {
+    state.adminPinEntry += key;
+  }
+
+  renderAdminPinBoxes();
+}
+
 async function openAdminArea() {
   if (state.adminPin) {
     try {
@@ -948,35 +975,44 @@ async function openAdminArea() {
     sessionStorage.removeItem(STORAGE_ADMIN_PIN);
   }
   adminLoginError.classList.add('hidden');
-  adminPinInput.value = '';
+  state.adminPinEntry = '';
+  renderAdminPinBoxes();
   showView('adminLogin');
-  setTimeout(() => adminPinInput.focus(), 80);
 }
 
-async function handleAdminLogin(e) {
-  e.preventDefault();
+async function handleAdminLogin() {
+  if (state.adminPinEntry.length < 6) return;
   adminLoginError.classList.add('hidden');
-  const pin = adminPinInput.value.trim();
-  if (!pin) return;
+  const pin = state.adminPinEntry;
+
+  btnAdminLoginSubmit.disabled = true;
+  btnAdminLoginSubmit.textContent = 'Comprobando PIN...';
 
   try {
     const data = await callRpc('admin_login', { p_admin_pin: pin }, 6000);
     if (!data.ok || !data.user) {
       adminLoginError.textContent = data.error || 'PIN incorrecto';
       adminLoginError.classList.remove('hidden');
+      state.adminPinEntry = '';
+      renderAdminPinBoxes();
+      vibrate(80);
       return;
     }
 
     state.adminPin = pin;
     state.adminUser = data.user;
     sessionStorage.setItem(STORAGE_ADMIN_PIN, pin);
-    adminPinInput.value = '';
+    state.adminPinEntry = '';
+    renderAdminPinBoxes();
     showView('adminDashboard');
     applyAdminRoleUI();
     showToast(`Bienvenido, ${data.user.name} (${ROLE_LABELS[data.user.role]})`, 'success', 2200);
   } catch {
     adminLoginError.textContent = 'Error de conexión con Supabase';
     adminLoginError.classList.remove('hidden');
+  } finally {
+    btnAdminLoginSubmit.textContent = 'Entrar al panel';
+    renderAdminPinBoxes();
   }
 }
 
@@ -1048,6 +1084,11 @@ async function handleCreateStaff(e) {
     createStaffError.classList.remove('hidden');
     return;
   }
+  if (customPin !== '' && !/^\d{6}$/.test(customPin)) {
+    createStaffError.textContent = 'El PIN debe tener exactamente 6 dígitos numéricos (o déjalo vacío)';
+    createStaffError.classList.remove('hidden');
+    return;
+  }
 
   try {
     const data = await callRpc('admin_create_staff', {
@@ -1095,8 +1136,8 @@ async function handleStaffPinModalSubmit(e) {
 
   staffPinModalError.classList.add('hidden');
   const newPin = staffNewPinInput.value.trim();
-  if (newPin !== '' && (newPin.length < 4 || newPin.length > 12)) {
-    staffPinModalError.textContent = 'El PIN debe tener entre 4 y 12 caracteres (o déjalo vacío para generar uno automático)';
+  if (newPin !== '' && !/^\d{6}$/.test(newPin)) {
+    staffPinModalError.textContent = 'El PIN debe tener exactamente 6 dígitos numéricos (o déjalo vacío para generar uno automático)';
     staffPinModalError.classList.remove('hidden');
     return;
   }
@@ -1164,8 +1205,8 @@ async function handleChangeOwnPin(e) {
     changePinError.classList.remove('hidden');
     return;
   }
-  if (newPin.length < 4 || newPin.length > 12) {
-    changePinError.textContent = 'El nuevo PIN debe tener entre 4 y 12 caracteres';
+  if (!/^\d{6}$/.test(newPin)) {
+    changePinError.textContent = 'El nuevo PIN debe tener exactamente 6 dígitos numéricos';
     changePinError.classList.remove('hidden');
     return;
   }
@@ -1795,22 +1836,43 @@ function bindEvents() {
   });
 
   window.addEventListener('keydown', (e) => {
-    if (!views.operatorPin.classList.contains('active')) return;
-
-    if (/^\d$/.test(e.key)) {
-      e.preventDefault();
-      handleKeypadPress(e.key);
-    } else if (e.key === 'Backspace') {
-      e.preventDefault();
-      handleKeypadPress('back');
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      handleKeypadPress('clear');
-    } else if (e.key === 'Enter' && state.pinInput.length >= 4) {
-      e.preventDefault();
-      joinInterventionByPin();
+    if (views.operatorPin.classList.contains('active')) {
+      if (/^\d$/.test(e.key)) {
+        e.preventDefault();
+        handleKeypadPress(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        handleKeypadPress('back');
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        handleKeypadPress('clear');
+      } else if (e.key === 'Enter' && state.pinInput.length >= 4) {
+        e.preventDefault();
+        joinInterventionByPin();
+      }
+    } else if (views.adminLogin.classList.contains('active')) {
+      if (/^\d$/.test(e.key)) {
+        e.preventDefault();
+        handleAdminKeypadPress(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        handleAdminKeypadPress('back');
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        handleAdminKeypadPress('clear');
+      } else if (e.key === 'Enter' && state.adminPinEntry.length === 6) {
+        e.preventDefault();
+        handleAdminLogin();
+      }
     }
   });
+
+  adminKeypadEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-admin-key]');
+    if (!btn) return;
+    handleAdminKeypadPress(btn.dataset.adminKey);
+  });
+  btnAdminLoginSubmit.addEventListener('click', handleAdminLogin);
 
   btnJoinPin.addEventListener('click', joinInterventionByPin);
 
@@ -1887,7 +1949,6 @@ function bindEvents() {
     activePinTargetStaff = null;
   });
 
-  adminLoginForm.addEventListener('submit', handleAdminLogin);
   createIntForm.addEventListener('submit', handleCreateIntervention);
 
   document.getElementById('btn-copy-pin').addEventListener('click', () => copyText(revealPin.textContent.trim()));
