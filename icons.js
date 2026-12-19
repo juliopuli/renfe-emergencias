@@ -120,8 +120,8 @@ export const PRODUCTS = [
   },
   {
     id: 'manta_sirius',
-    label: 'Manta Sirius',
-    shortLabel: 'Manta Sirius',
+    label: 'Manta térmica',
+    shortLabel: 'Manta térmica',
     colorClass: 'prod-sirius',
     wide: true,
     svg: `

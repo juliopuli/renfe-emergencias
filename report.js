@@ -37,7 +37,7 @@ export function buildDefaultBloque42(stats) {
 
   const abrigoParts = [];
   if (prod.manta > 0) abrigoParts.push(`Mantas: ${prod.manta} ud.`);
-  if (prod.manta_sirius > 0) abrigoParts.push(`Mantas Sirius (térmicas): ${prod.manta_sirius} ud.`);
+  if (prod.manta_sirius > 0) abrigoParts.push(`Mantas térmicas: ${prod.manta_sirius} ud.`);
 
   const totalMenores = (p.nino || 0) + (p.nina || 0);
 

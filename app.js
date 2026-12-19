@@ -1,6 +1,6 @@
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=11';
-import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=11';
-import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionDocx } from './report.js?v=11';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20';
+import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=20';
+import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionDocx } from './report.js?v=20';
 
 // ==================== STORAGE KEYS ====================
 const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';
@@ -658,7 +658,7 @@ function openInvalidPinModal(targetPin = null) {
             if (pr.barrita) prods.push('Barrita');
             if (pr.manta) prods.push('Manta');
             if (pr.toallitas) prods.push('Toallitas');
-            if (pr.manta_sirius) prods.push('Manta Sirius');
+            if (pr.manta_sirius) prods.push('Manta térmica');
             return `
               <tr>
                 <td>${formatTime(it.recorded_at)}</td>
@@ -690,7 +690,7 @@ function openInvalidPinModal(targetPin = null) {
       <span class="mini-chip">⚡ Barrita: <strong>${s.barrita}</strong></span>
       <span class="mini-chip">🧣 Manta: <strong>${s.manta}</strong></span>
       <span class="mini-chip">🧻 Toallitas: <strong>${s.toallitas}</strong></span>
-      <span class="mini-chip">✨ Manta Sirius: <strong>${s.manta_sirius}</strong></span>
+      <span class="mini-chip">✨ Manta térmica: <strong>${s.manta_sirius}</strong></span>
     </div>
 
     ${items.length > 0 ? `
@@ -722,7 +722,7 @@ function openInvalidPinModal(targetPin = null) {
         `REPARTO SIN COBERTURA - PIN ERRÓNEO: ${wrongPin}`,
         `Operador: ${state.operatorAlias || 'Sin nombre'}`,
         `Personas atendidas: ${s.total} (Hombres: ${s.hombre}, Mujeres: ${s.mujer}, Niños: ${s.nino}, Niñas: ${s.nina})`,
-        `Productos: Agua ${s.agua}, Barrita ${s.barrita}, Manta ${s.manta}, Toallitas ${s.toallitas}, Manta Sirius ${s.manta_sirius}`,
+        `Productos: Agua ${s.agua}, Barrita ${s.barrita}, Manta ${s.manta}, Toallitas ${s.toallitas}, Manta térmica ${s.manta_sirius}`,
       ].join('\n');
       copyText(txt);
     });
@@ -1542,7 +1542,7 @@ function renderInterventionsList() {
           <span class="mini-chip">⚡ Barrita: <strong>${s.productos.barrita}</strong></span>
           <span class="mini-chip">🧣 Manta: <strong>${s.productos.manta}</strong></span>
           <span class="mini-chip">🧻 Toallitas: <strong>${s.productos.toallitas}</strong></span>
-          <span class="mini-chip">✨ Manta Sirius: <strong>${s.productos.manta_sirius}</strong></span>
+          <span class="mini-chip">✨ Manta térmica: <strong>${s.productos.manta_sirius}</strong></span>
         </div>
 
         <div class="int-actions">
@@ -1688,7 +1688,7 @@ async function refreshInterventionDetail(id, silent = false) {
               if (d.barrita) items.push('Barrita');
               if (d.manta) items.push('Manta');
               if (d.toallitas) items.push('Toallitas');
-              if (d.manta_sirius) items.push('Manta Sirius');
+              if (d.manta_sirius) items.push('Manta térmica');
               return `
                 <tr>
                   <td>${formatTime(d.recorded_at)}</td>
@@ -1725,7 +1725,7 @@ async function refreshInterventionDetail(id, silent = false) {
         <span class="mini-chip">⚡ Barrita energética: <strong>${s.productos.barrita}</strong></span>
         <span class="mini-chip">🧣 Manta: <strong>${s.productos.manta}</strong></span>
         <span class="mini-chip">🧻 Toallitas refrescantes: <strong>${s.productos.toallitas}</strong></span>
-        <span class="mini-chip">✨ Manta Sirius: <strong>${s.productos.manta_sirius}</strong></span>
+        <span class="mini-chip">✨ Manta térmica: <strong>${s.productos.manta_sirius}</strong></span>
       </div>
 
       <div>
