@@ -308,6 +308,34 @@ export async function generateInterventionDocx({ intervention, distributions, bl
   const placeName = sanitizeFilenamePart(bloque1.ubicacion || intervention.location || intervention.title);
   const filename = `${datePrefix} Intervención Renfe ${placeName}.docx`;
 
+  const mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const file = new File([blob], filename, { type: mimeType });
+
+  // En móvil (iPhone / Android), abrir la hoja nativa de compartir (WhatsApp, Correo, Archivos...)
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    const shareData = {
+      files: [file],
+      title: filename.replace(/\.docx$/i, ''),
+      text: `Informe de Intervención Renfe - CRE (${placeName})`,
+    };
+    const canShareFiles = typeof navigator.canShare === 'function'
+      ? navigator.canShare({ files: [file] })
+      : true;
+
+    if (canShareFiles) {
+      try {
+        await navigator.share(shareData);
+        return { filename, shared: true };
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          return { filename, shared: false, cancelled: true };
+        }
+        // Si falla compartir por otro motivo, descargar directamente como respaldo
+      }
+    }
+  }
+
+  // Respaldo en ordenador o navegadores sin Web Share de archivos: descarga directa
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -317,5 +345,5 @@ export async function generateInterventionDocx({ intervention, distributions, bl
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 
-  return filename;
+  return { filename, shared: false };
 }

@@ -1,6 +1,6 @@
-import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.0.0';
-import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.0.0';
-import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionDocx } from './report.js?v=1.0.0';
+import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.1.0';
+import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.1.0';
+import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionDocx } from './report.js?v=1.1.0';
 
 // ==================== STORAGE KEYS ====================
 const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';
@@ -1898,8 +1898,8 @@ function openBloque42Modal() {
   b42ModalBadge.textContent = `PIN ${intervention.pin} · Paso 2 de 2 (Bloque 4.2)`;
   b42ModalTitle.textContent = 'Actuaciones realizadas (Bloque 4.2)';
   btnSubmitB42.textContent = mode === 'close'
-    ? 'Cerrar intervención y descargar Word (.docx)'
-    : 'Descargar informe Word (.docx)';
+    ? 'Cerrar intervención y compartir Word (.docx)'
+    : 'Compartir / descargar Word (.docx)';
 
   bloque42List.innerHTML = BLOQUE42_ITEMS.map((item) => {
     const entry = merged[item.key];
@@ -1972,8 +1972,8 @@ async function handleBloque42Submit(e) {
       throw new Error(detailRes.error || 'No se pudieron obtener los datos de la intervención');
     }
 
-    // 3. Generar y descargar el Word oficial (.docx)
-    const filename = await generateInterventionDocx({
+    // 3. Generar y compartir (en móvil) o descargar (en PC) el Word oficial (.docx)
+    const result = await generateInterventionDocx({
       intervention: detailRes.intervention,
       distributions: detailRes.distributions || [],
       bloque1: bloque1 || {},
@@ -1982,7 +1982,13 @@ async function handleBloque42Submit(e) {
 
     bloque42Modal.classList.add('hidden');
     activeCloseContext = null;
-    showToast(`✓ Informe descargado: ${filename}`, 'success', 3800);
+    if (result.shared) {
+      showToast(`✓ Informe compartido: ${result.filename}`, 'success', 3500);
+    } else if (result.cancelled) {
+      showToast('Intervención guardada (compartir cancelado). Puedes compartirlo desde «Mostrar cerradas».', 'default', 3800);
+    } else {
+      showToast(`✓ Informe descargado: ${result.filename}`, 'success', 3800);
+    }
     await loadAdminInterventions();
   } catch (err) {
     b42Error.textContent = err.message || 'Error al cerrar o generar el informe Word';
