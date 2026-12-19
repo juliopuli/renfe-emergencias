@@ -161,8 +161,26 @@ def draw_header_footer(ctx, role_title, page_num, total_pages, version):
     ctx.select_font_face('Sans', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
     ctx.set_font_size(8.3)
     ctx.set_source_rgb(*MUTED)
+    prefix = 'App Renfe - CRE  ·  '
     ctx.move_to(32, PAGE_H - 20)
-    ctx.show_text(f'App Renfe - CRE  ·  https://juliopuli.github.io/renfe-emergencias/  ·  Versión {version}')
+    ctx.show_text(prefix)
+    ux = 32 + ctx.text_extents(prefix).x_advance
+
+    footer_url = 'https://juliopuli.github.io/renfe-emergencias/'
+    ctx.tag_begin(cairo.TAG_LINK, f"uri='{footer_url}'")
+    ctx.set_source_rgb(*PURPLE)
+    ctx.move_to(ux, PAGE_H - 20)
+    ctx.show_text(footer_url)
+    uw = ctx.text_extents(footer_url).x_advance
+    ctx.set_line_width(0.6)
+    ctx.move_to(ux, PAGE_H - 18.2)
+    ctx.line_to(ux + uw, PAGE_H - 18.2)
+    ctx.stroke()
+    ctx.tag_end(cairo.TAG_LINK)
+
+    ctx.set_source_rgb(*MUTED)
+    ctx.move_to(ux + uw, PAGE_H - 20)
+    ctx.show_text(f'  ·  Versión {version}')
 
     pg_txt = f'Página {page_num} de {total_pages}'
     pg_w = ctx.text_extents(pg_txt).width
@@ -349,9 +367,10 @@ def draw_qr_card(ctx, x, y, w, qr_size=82):
     ctx.set_line_width(1.3)
     ctx.stroke()
 
-    # White QR box
+    # White QR box (también pinchable en el PDF)
     qx = x + 10
     qy = y + (h - qr_size) / 2
+    ctx.tag_begin(cairo.TAG_LINK, f"uri='{APP_INSTALL_URL}'")
     rounded_rect(ctx, qx - 2, qy - 2, qr_size + 4, qr_size + 4, 6)
     ctx.set_source_rgb(*WHITE)
     ctx.fill()
@@ -363,16 +382,31 @@ def draw_qr_card(ctx, x, y, w, qr_size=82):
                 ctx.rectangle(qx + (c + quiet) * mod_px, qy + (r + quiet) * mod_px,
                               mod_px + 0.15, mod_px + 0.15)
     ctx.fill()
+    ctx.tag_end(cairo.TAG_LINK)
 
     # Text to the right of QR
     tx = qx + qr_size + 12
     tw = (x + w - 10) - tx
-    cy = draw_wrapped(ctx, 'Escanea para abrir e instalar «Renfe - CRE»', tx, y + 20, tw, 12.5,
-                      color=PURPLE, size=9.4, bold=True)
-    cy = draw_wrapped(ctx, 'Apunta con la cámara del móvil: abre la app y muestra la guía directa para añadirla a tu pantalla de inicio (Android y iPhone).',
-                      tx, cy + 2, tw, 11.2, color=DARK, size=8.3, bold=False)
+    cy = draw_wrapped(ctx, 'Escanea o pulsa para abrir «Renfe - CRE»', tx, y + 19, tw, 12.2,
+                      color=PURPLE, size=9.2, bold=True)
+    cy = draw_wrapped(ctx, 'Escanea el QR o pincha en el enlace para abrir la app e instalarla en tu pantalla de inicio:',
+                      tx, cy + 1, tw, 10.8, color=DARK, size=8.1, bold=False)
+
+    # URL pinchable (link PDF real) con subrayado
     display_url = APP_INSTALL_URL if w >= 350 else 'juliopuli.github.io/renfe-emergencias'
-    draw_wrapped(ctx, display_url, tx, cy + 3, tw, 10.5, color=MUTED, size=7.4, bold=False)
+    ctx.select_font_face('Sans', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    ctx.set_font_size(7.7 if w < 350 else 8.4)
+    ctx.set_source_rgb(0.05, 0.35, 0.78)
+    url_y = cy + 4
+    ctx.tag_begin(cairo.TAG_LINK, f"uri='{APP_INSTALL_URL}'")
+    ctx.move_to(tx, url_y)
+    ctx.show_text(display_url)
+    url_w = ctx.text_extents(display_url).x_advance
+    ctx.set_line_width(0.7)
+    ctx.move_to(tx, url_y + 1.8)
+    ctx.line_to(tx + url_w, url_y + 1.8)
+    ctx.stroke()
+    ctx.tag_end(cairo.TAG_LINK)
     return y + h
 
 
