@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png?v=10" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=10" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg?v=10" />
-  <link rel="stylesheet" href="./styles.css?v=17" />
+  <link rel="stylesheet" href="./styles.css?v=19" />
 </head>
 <body>
   <div id="app">
@@ -203,6 +203,10 @@
 
           <div id="admin-login-error" class="inline-error hidden" role="alert"></div>
 
+          <button id="btn-biometric-login" class="btn-biometric hidden" type="button">
+            🔐 Entrar con Huella / Face ID
+          </button>
+
           <div id="admin-keypad" class="keypad" role="group" aria-label="Teclado numérico de gestión">
             <button type="button" class="key-btn" data-admin-key="1">1</button>
             <button type="button" class="key-btn" data-admin-key="2">2</button>
@@ -257,6 +261,18 @@
         </nav>
 
         <main class="admin-content">
+          <!-- Biometric quick-enable prompt (shown once on compatible devices) -->
+          <section id="biometric-prompt-banner" class="biometric-banner hidden">
+            <div class="biometric-banner-text">
+              <strong>🔐 Acceso rápido con Huella / Face ID</strong>
+              <span>Actívalo en este dispositivo para entrar sin teclear el PIN cada vez.</span>
+            </div>
+            <div class="biometric-banner-actions">
+              <button id="btn-enable-biometric-banner" class="btn-primary" style="width:auto;padding:9px 14px;font-size:0.88rem;" type="button">Activar</button>
+              <button id="btn-dismiss-biometric-banner" class="btn-secondary" type="button">Ahora no</button>
+            </div>
+          </section>
+
           <!-- ===== TAB 1: INTERVENTIONS ===== -->
           <div id="admin-tab-interventions" class="admin-tab-panel">
             <section class="card create-card">
@@ -384,8 +400,23 @@
             </section>
           </div>
 
-          <!-- ===== TAB 3: CHANGE OWN PIN ===== -->
+          <!-- ===== TAB 3: CHANGE OWN PIN & BIOMETRICS ===== -->
           <div id="admin-tab-pin" class="admin-tab-panel hidden">
+            <section id="biometric-settings-card" class="card hidden">
+              <div class="card-head">
+                <h2>🔐 Acceso con Huella / Face ID</h2>
+                <span id="biometric-status-hint" class="section-hint">Configura el acceso biométrico en este dispositivo</span>
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <button id="btn-enable-biometric-tab" class="btn-primary" style="width:auto;" type="button">
+                  Activar Huella / Face ID en este dispositivo
+                </button>
+                <button id="btn-disable-biometric-tab" class="btn-danger-sm hidden" type="button">
+                  Desactivar Huella / Face ID
+                </button>
+              </div>
+            </section>
+
             <section class="card">
               <div class="card-head">
                 <h2>Cambiar mi PIN de acceso</h2>
@@ -550,6 +581,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script type="module" src="./app.js?v=18"></script>
+  <script type="module" src="./app.js?v=19"></script>
 </body>
 </html>

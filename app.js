@@ -9,6 +9,8 @@ const STORAGE_OFFLINE_QUEUE = 'renfe_offline_queue_v1';
 const STORAGE_INVALID_PIN_ITEMS = 'renfe_invalid_pin_items_v1';
 const STORAGE_SESSION_COUNTS = 'renfe_session_counts_v1';
 const STORAGE_ADMIN_PIN = 'renfe_admin_pin_session_v1';
+const STORAGE_BIOMETRIC_CRED = 'renfe_biometric_cred_v1';
+const STORAGE_BIOMETRIC_DISMISSED = 'renfe_biometric_dismissed_v1';
 
 // ==================== STATE ====================
 const state = {
@@ -62,7 +64,16 @@ const btnSaveSub = document.getElementById('btn-save-sub');
 const adminPinBoxes = Array.from(document.querySelectorAll('#admin-pin-dots .pin-box'));
 const adminKeypadEl = document.getElementById('admin-keypad');
 const btnAdminLoginSubmit = document.getElementById('btn-admin-login-submit');
+const btnBiometricLogin = document.getElementById('btn-biometric-login');
 const adminLoginError = document.getElementById('admin-login-error');
+
+const biometricPromptBanner = document.getElementById('biometric-prompt-banner');
+const biometricSettingsCard = document.getElementById('biometric-settings-card');
+const biometricStatusHint = document.getElementById('biometric-status-hint');
+const btnEnableBiometricTab = document.getElementById('btn-enable-biometric-tab');
+const btnDisableBiometricTab = document.getElementById('btn-disable-biometric-tab');
+
+let biometricAvailable = false;
 
 const createIntForm = document.getElementById('create-intervention-form');
 const createIntError = document.getElementById('create-int-error');
@@ -902,6 +913,7 @@ function applyAdminRoleUI() {
     staffProvinceSelect.disabled = true;
   }
 
+  updateBiometricUI();
   switchAdminTab('interventions');
 }
 
@@ -929,6 +941,195 @@ function switchAdminTab(tabName) {
     loadAdminInterventions();
   } else if (tabName === 'pin') {
     changePinError.classList.add('hidden');
+  }
+}
+
+// ==================== BIOMETRIC AUTH (WEBAUTHN: FACE ID / TOUCH ID / HUELLA) ====================
+function bytesToBase64(bytes) {
+  let bin = '';
+  for (const b of new Uint8Array(bytes)) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function detectBiometricSupport() {
+  try {
+    if (window.PublicKeyCredential && typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === 'function') {
+      biometricAvailable = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    }
+  } catch {
+    biometricAvailable = false;
+  }
+  updateBiometricUI();
+}
+
+function getSavedBiometric() {
+  return loadJson(STORAGE_BIOMETRIC_CRED, null);
+}
+
+function updateBiometricUI() {
+  const saved = getSavedBiometric();
+
+  // Botón en pantalla de login de Gestor
+  if (biometricAvailable && saved && saved.credIdB64 && saved.pin) {
+    btnBiometricLogin.textContent = `🔐 Entrar con Huella / Face ID (${saved.userName || 'Gestor'})`;
+    btnBiometricLogin.classList.remove('hidden');
+  } else {
+    btnBiometricLogin.classList.add('hidden');
+  }
+
+  // Banner de activación rápida y tarjeta de ajustes dentro del panel
+  if (!biometricAvailable || !state.adminUser) {
+    biometricPromptBanner.classList.add('hidden');
+    biometricSettingsCard.classList.add('hidden');
+    return;
+  }
+
+  biometricSettingsCard.classList.remove('hidden');
+  const isEnabledForCurrent = Boolean(saved && saved.userId === state.adminUser.id);
+
+  if (isEnabledForCurrent) {
+    biometricPromptBanner.classList.add('hidden');
+    biometricStatusHint.textContent = `Activo en este dispositivo para ${state.adminUser.name}.`;
+    btnEnableBiometricTab.textContent = 'Actualizar Huella / Face ID';
+    btnDisableBiometricTab.classList.remove('hidden');
+  } else {
+    const dismissed = localStorage.getItem(STORAGE_BIOMETRIC_DISMISSED) === String(state.adminUser.id);
+    biometricPromptBanner.classList.toggle('hidden', dismissed);
+    biometricStatusHint.textContent = 'Actívalo para entrar con tu huella o Face ID sin teclear el PIN cada vez.';
+    btnEnableBiometricTab.textContent = 'Activar Huella / Face ID en este dispositivo';
+    btnDisableBiometricTab.classList.toggle('hidden', !saved);
+  }
+}
+
+async function enableBiometricForCurrentUser() {
+  if (!biometricAvailable || !state.adminUser || !state.adminPin) {
+    showToast('Este dispositivo o navegador no soporta acceso biométrico', 'warning');
+    return;
+  }
+
+  try {
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const userIdBytes = new TextEncoder().encode(`renfe-cre-staff-${state.adminUser.id}`);
+
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: {
+          name: 'Renfe - CRE',
+          id: window.location.hostname,
+        },
+        user: {
+          id: userIdBytes,
+          name: `${state.adminUser.name} (${state.adminUser.role})`,
+          displayName: state.adminUser.name,
+        },
+        pubKeyCredParams: [
+          { alg: -7, type: 'public-key' },
+          { alg: -257, type: 'public-key' },
+        ],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          userVerification: 'required',
+          residentKey: 'preferred',
+        },
+        timeout: 60000,
+        attestation: 'none',
+      },
+    });
+
+    if (!cred) return;
+
+    saveJson(STORAGE_BIOMETRIC_CRED, {
+      credIdB64: bytesToBase64(cred.rawId),
+      userId: state.adminUser.id,
+      userName: state.adminUser.name,
+      role: state.adminUser.role,
+      pin: state.adminPin,
+    });
+    localStorage.removeItem(STORAGE_BIOMETRIC_DISMISSED);
+    updateBiometricUI();
+    showToast('✓ Huella / Face ID activado en este dispositivo', 'success', 3000);
+  } catch (err) {
+    if (err && err.name === 'NotAllowedError') {
+      showToast('Activación cancelada', 'default', 1800);
+    } else {
+      showToast('No se pudo activar la biometría en este dispositivo', 'error', 2800);
+    }
+  }
+}
+
+function disableBiometricOnDevice() {
+  localStorage.removeItem(STORAGE_BIOMETRIC_CRED);
+  updateBiometricUI();
+  showToast('Acceso biométrico desactivado en este dispositivo');
+}
+
+async function loginWithBiometric() {
+  const saved = getSavedBiometric();
+  if (!saved || !saved.credIdB64 || !saved.pin) return;
+
+  adminLoginError.classList.add('hidden');
+  btnBiometricLogin.disabled = true;
+
+  try {
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        challenge,
+        rpId: window.location.hostname,
+        allowCredentials: [
+          {
+            id: base64ToBytes(saved.credIdB64),
+            type: 'public-key',
+            transports: ['internal'],
+          },
+        ],
+        userVerification: 'required',
+        timeout: 60000,
+      },
+    });
+
+    if (!assertion) return;
+
+    const data = await callRpc('admin_login', { p_admin_pin: saved.pin }, 6000);
+    if (!data.ok || !data.user) {
+      localStorage.removeItem(STORAGE_BIOMETRIC_CRED);
+      updateBiometricUI();
+      adminLoginError.textContent = 'Tu PIN ha cambiado. Introdúcelo con el teclado para volver a activar la biometría.';
+      adminLoginError.classList.remove('hidden');
+      return;
+    }
+
+    state.adminPin = saved.pin;
+    state.adminUser = data.user;
+    sessionStorage.setItem(STORAGE_ADMIN_PIN, saved.pin);
+    state.adminPinEntry = '';
+    renderAdminPinBoxes();
+    showView('adminDashboard');
+    applyAdminRoleUI();
+    showToast(`Bienvenido, ${data.user.name} (${ROLE_LABELS[data.user.role]})`, 'success', 2200);
+  } catch (err) {
+    if (err && err.name !== 'NotAllowedError') {
+      adminLoginError.textContent = 'No se pudo verificar la huella / Face ID. Usa tu PIN de 6 dígitos.';
+      adminLoginError.classList.remove('hidden');
+    }
+  } finally {
+    btnBiometricLogin.disabled = false;
+  }
+}
+
+function syncSavedBiometricPinIfSelf(newPin) {
+  const saved = getSavedBiometric();
+  if (saved && state.adminUser && saved.userId === state.adminUser.id) {
+    saved.pin = newPin;
+    saveJson(STORAGE_BIOMETRIC_CRED, saved);
   }
 }
 
@@ -977,6 +1178,7 @@ async function openAdminArea() {
   adminLoginError.classList.add('hidden');
   state.adminPinEntry = '';
   renderAdminPinBoxes();
+  updateBiometricUI();
   showView('adminLogin');
 }
 
@@ -1159,6 +1361,7 @@ async function handleStaffPinModalSubmit(e) {
     if (data.is_self) {
       state.adminPin = data.new_pin;
       sessionStorage.setItem(STORAGE_ADMIN_PIN, state.adminPin);
+      syncSavedBiometricPinIfSelf(state.adminPin);
     }
 
     const targetName = activePinTargetStaff.name;
@@ -1225,6 +1428,7 @@ async function handleChangeOwnPin(e) {
 
     state.adminPin = data.new_pin;
     sessionStorage.setItem(STORAGE_ADMIN_PIN, state.adminPin);
+    syncSavedBiometricPinIfSelf(state.adminPin);
     changePinForm.reset();
     showToast('✓ PIN actualizado correctamente', 'success', 2800);
   } catch {
@@ -1887,6 +2091,17 @@ function bindEvents() {
     handleAdminKeypadPress(btn.dataset.adminKey);
   });
   btnAdminLoginSubmit.addEventListener('click', handleAdminLogin);
+  btnBiometricLogin.addEventListener('click', loginWithBiometric);
+
+  document.getElementById('btn-enable-biometric-banner').addEventListener('click', enableBiometricForCurrentUser);
+  document.getElementById('btn-dismiss-biometric-banner').addEventListener('click', () => {
+    if (state.adminUser) {
+      localStorage.setItem(STORAGE_BIOMETRIC_DISMISSED, String(state.adminUser.id));
+    }
+    biometricPromptBanner.classList.add('hidden');
+  });
+  btnEnableBiometricTab.addEventListener('click', enableBiometricForCurrentUser);
+  btnDisableBiometricTab.addEventListener('click', disableBiometricOnDevice);
 
   btnJoinPin.addEventListener('click', joinInterventionByPin);
 
@@ -2053,6 +2268,7 @@ function init() {
   buildDistributionGrids();
   renderPinBoxes();
   bindEvents();
+  detectBiometricSupport();
   registerServiceWorker();
 
   if (state.activeIntervention) {

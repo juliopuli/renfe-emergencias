@@ -1492,3 +1492,50 @@ button:disabled {
     font-size: 1.55rem;
   }
 }
+
+/* ==================== BIOMETRIC LOGIN & BANNER ==================== */
+.btn-biometric {
+  width: 100%;
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #0F766E 0%, #0D9488 100%);
+  color: #fff;
+  font-size: 0.98rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 4px 12px rgba(13, 148, 136, 0.28);
+}
+
+.biometric-banner {
+  background: linear-gradient(135deg, #F0FDFA 0%, #EFF6FF 100%);
+  border: 1.5px solid #5EEAD4;
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.biometric-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.biometric-banner-text span {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.biometric-banner-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
