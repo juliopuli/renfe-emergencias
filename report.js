@@ -125,8 +125,8 @@ export async function generateInterventionPdf({ intervention, distributions, blo
   }
 
   const [pdfRes, fieldsRes] = await Promise.all([
-    fetch('./plantilla_informe.pdf?v=1.3.0'),
-    fetch('./pdf_fields.json?v=1.3.0'),
+    fetch('./plantilla_informe.pdf?v=1.3.1'),
+    fetch('./pdf_fields.json?v=1.3.1'),
   ]);
 
   if (!pdfRes.ok || !fieldsRes.ok) {
@@ -271,17 +271,23 @@ export async function generateInterventionPdf({ intervention, distributions, blo
   const filename = `${datePrefix} Intervención Renfe ${placeName}.pdf`;
 
   const file = new File([blob], filename, { type: 'application/pdf' });
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
 
-  // En móvil (iPhone / Android), abrir directamente el menú nativo Compartir (WhatsApp, Correo, Archivos...)
-  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+  // Solo en móvil (iPhone / Android), abrir el menú nativo Compartir (WhatsApp, Correo, Archivos...)
+  if (isMobile && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     const shareData = {
       files: [file],
       title: filename.replace(/\.pdf$/i, ''),
       text: `Informe de Intervención Renfe - CRE (${placeName})`,
     };
-    const canShareFiles = typeof navigator.canShare === 'function'
-      ? navigator.canShare({ files: [file] })
-      : true;
+    let canShareFiles = false;
+    try {
+      canShareFiles = typeof navigator.canShare === 'function'
+        ? navigator.canShare({ files: [file] })
+        : true;
+    } catch {
+      canShareFiles = false;
+    }
 
     if (canShareFiles) {
       try {
@@ -291,19 +297,23 @@ export async function generateInterventionPdf({ intervention, distributions, blo
         if (err && err.name === 'AbortError') {
           return { filename, shared: false, cancelled: true };
         }
+        // Si falla compartir (p. ej. NotAllowedError), continuar con descarga directa
       }
     }
   }
 
-  // Respaldo en ordenador: descarga directa del PDF editable
+  // En ordenador (o respaldo si no se pudo abrir Compartir): descarga directa del PDF editable
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.style.display = 'none';
   document.body.appendChild(a);
   a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  setTimeout(() => {
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, 5000);
 
   return { filename, shared: false };
 }
