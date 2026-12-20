@@ -1,6 +1,6 @@
-import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.2.0';
-import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.2.0';
-import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionDocx } from './report.js?v=1.2.0';
+import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.3.0';
+import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.3.0';
+import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionPdf } from './report.js?v=1.3.0';
 
 // ==================== STORAGE KEYS ====================
 const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';
@@ -137,6 +137,15 @@ const editIntError = document.getElementById('edit-int-error');
 const btnSaveEditInt = document.getElementById('btn-save-edit-int');
 
 let activeEditIntervention = null;
+
+const editStatsModal = document.getElementById('edit-stats-modal');
+const editStatsBadge = document.getElementById('edit-stats-badge');
+const editStatsForm = document.getElementById('edit-stats-form');
+const editStatsTotalPreview = document.getElementById('edit-stats-total-preview');
+const editStatsError = document.getElementById('edit-stats-error');
+const btnSaveEditStats = document.getElementById('btn-save-edit-stats');
+
+let activeEditStatsIntervention = null;
 
 const detailModal = document.getElementById('detail-modal');
 const detailPinBadge = document.getElementById('detail-pin-badge');
@@ -1558,8 +1567,11 @@ function renderInterventionsList() {
             </button>
           ` : ''}
           ${isClosed ? `
+            <button type="button" class="btn-secondary" data-action="edit-stats" data-id="${intv.id}">
+              📊 Editar totales
+            </button>
             <button type="button" class="btn-secondary" data-action="report" data-id="${intv.id}">
-              📄 Informe Word
+              📄 Informe PDF
             </button>
           ` : ''}
           <button type="button" class="btn-secondary" data-action="toggle-status" data-id="${intv.id}" data-next="${isClosed ? 'active' : 'closed'}">
@@ -1803,6 +1815,86 @@ async function handleEditInterventionSubmit(e) {
   }
 }
 
+function updateEditStatsTotalPreview() {
+  const h = Math.max(0, parseInt(document.getElementById('es-hombre').value || '0', 10) || 0);
+  const m = Math.max(0, parseInt(document.getElementById('es-mujer').value || '0', 10) || 0);
+  const no = Math.max(0, parseInt(document.getElementById('es-nino').value || '0', 10) || 0);
+  const na = Math.max(0, parseInt(document.getElementById('es-nina').value || '0', 10) || 0);
+  editStatsTotalPreview.textContent = String(h + m + no + na);
+}
+
+function openEditStatsModal(intv) {
+  activeEditStatsIntervention = intv;
+  editStatsError.classList.add('hidden');
+  editStatsBadge.textContent = `PIN ${intv.pin} · ${intv.title}`;
+
+  const s = intv.stats || {
+    personas: { hombre: 0, mujer: 0, nino: 0, nina: 0 },
+    productos: { agua: 0, barrita: 0, manta: 0, toallitas: 0, manta_sirius: 0 },
+  };
+  document.getElementById('es-hombre').value = s.personas?.hombre ?? 0;
+  document.getElementById('es-mujer').value = s.personas?.mujer ?? 0;
+  document.getElementById('es-nino').value = s.personas?.nino ?? 0;
+  document.getElementById('es-nina').value = s.personas?.nina ?? 0;
+  document.getElementById('es-agua').value = s.productos?.agua ?? 0;
+  document.getElementById('es-barrita').value = s.productos?.barrita ?? 0;
+  document.getElementById('es-manta').value = s.productos?.manta ?? 0;
+  document.getElementById('es-toallitas').value = s.productos?.toallitas ?? 0;
+  document.getElementById('es-manta-sirius').value = s.productos?.manta_sirius ?? 0;
+
+  updateEditStatsTotalPreview();
+  editStatsModal.classList.remove('hidden');
+}
+
+async function handleEditStatsSubmit(e) {
+  e.preventDefault();
+  if (!activeEditStatsIntervention) return;
+
+  editStatsError.classList.add('hidden');
+  btnSaveEditStats.disabled = true;
+
+  const num = (id) => Math.max(0, parseInt(document.getElementById(id).value || '0', 10) || 0);
+  const payloadStats = {
+    personas: {
+      hombre: num('es-hombre'),
+      mujer: num('es-mujer'),
+      nino: num('es-nino'),
+      nina: num('es-nina'),
+    },
+    productos: {
+      agua: num('es-agua'),
+      barrita: num('es-barrita'),
+      manta: num('es-manta'),
+      toallitas: num('es-toallitas'),
+      manta_sirius: num('es-manta-sirius'),
+    },
+  };
+
+  try {
+    const data = await callRpc('admin_update_closed_stats', {
+      p_admin_pin: state.adminPin,
+      p_id: activeEditStatsIntervention.id,
+      p_stats: payloadStats,
+    }, 6000);
+
+    if (!data.ok) {
+      editStatsError.textContent = data.error || 'No se pudieron guardar los nuevos totales';
+      editStatsError.classList.remove('hidden');
+      return;
+    }
+
+    editStatsModal.classList.add('hidden');
+    activeEditStatsIntervention = null;
+    showToast('✓ Totales actualizados y guardados', 'success', 2600);
+    await loadAdminInterventions();
+  } catch {
+    editStatsError.textContent = 'Error de conexión con la nube';
+    editStatsError.classList.remove('hidden');
+  } finally {
+    btnSaveEditStats.disabled = false;
+  }
+}
+
 function openCloseReportModal(intervention, mode = 'close') {
   activeCloseContext = { intervention, mode, bloque1: null };
   closeReportError.classList.add('hidden');
@@ -1828,7 +1920,7 @@ function openCloseReportModal(intervention, mode = 'close') {
   closeModalBadge.textContent = `PIN ${intervention.pin} · Paso 1 de 2 (Bloque 1)`;
   closeModalTitle.textContent = mode === 'close'
     ? 'Cerrar intervención — Bloque 1'
-    : 'Informe Word — Bloque 1';
+    : 'Informe PDF editable — Bloque 1';
   btnSubmitCloseReport.textContent = 'Guardar y continuar al Bloque 4.2 →';
 
   bloque1FieldsGrid.innerHTML = BLOQUE1_FIELDS.map((f) => {
@@ -1898,8 +1990,8 @@ function openBloque42Modal() {
   b42ModalBadge.textContent = `PIN ${intervention.pin} · Paso 2 de 2 (Bloque 4.2)`;
   b42ModalTitle.textContent = 'Actuaciones realizadas (Bloque 4.2)';
   btnSubmitB42.textContent = mode === 'close'
-    ? 'Cerrar intervención y compartir Word (.docx)'
-    : 'Compartir / descargar Word (.docx)';
+    ? 'Cerrar intervención y compartir PDF editable'
+    : 'Compartir / descargar PDF editable';
 
   bloque42List.innerHTML = BLOQUE42_ITEMS.map((item) => {
     const entry = merged[item.key];
@@ -1931,7 +2023,7 @@ async function handleBloque42Submit(e) {
   b42Error.classList.add('hidden');
   btnSubmitB42.disabled = true;
   const origLabel = btnSubmitB42.textContent;
-  btnSubmitB42.textContent = 'Generando informe Word...';
+  btnSubmitB42.textContent = 'Generando PDF editable...';
 
   const { intervention, mode, bloque1 } = activeCloseContext;
   const formData = new FormData(bloque42Form);
@@ -1972,8 +2064,8 @@ async function handleBloque42Submit(e) {
       throw new Error(detailRes.error || 'No se pudieron obtener los datos de la intervención');
     }
 
-    // 3. Generar y compartir (en móvil) o descargar (en PC) el Word oficial (.docx)
-    const result = await generateInterventionDocx({
+    // 3. Generar y compartir (en móvil) o descargar (en PC) el PDF oficial editable
+    const result = await generateInterventionPdf({
       intervention: detailRes.intervention,
       distributions: detailRes.distributions || [],
       bloque1: bloque1 || {},
@@ -1983,15 +2075,15 @@ async function handleBloque42Submit(e) {
     bloque42Modal.classList.add('hidden');
     activeCloseContext = null;
     if (result.shared) {
-      showToast(`✓ Informe compartido: ${result.filename}`, 'success', 3500);
+      showToast(`✓ PDF compartido: ${result.filename}`, 'success', 3500);
     } else if (result.cancelled) {
       showToast('Intervención guardada (compartir cancelado). Puedes compartirlo desde «Mostrar cerradas».', 'default', 3800);
     } else {
-      showToast(`✓ Informe descargado: ${result.filename}`, 'success', 3800);
+      showToast(`✓ PDF descargado: ${result.filename}`, 'success', 3800);
     }
     await loadAdminInterventions();
   } catch (err) {
-    b42Error.textContent = err.message || 'Error al cerrar o generar el informe Word';
+    b42Error.textContent = err.message || 'Error al cerrar o generar el PDF editable';
     b42Error.classList.remove('hidden');
   } finally {
     btnSubmitB42.disabled = false;
@@ -2200,6 +2292,9 @@ function bindEvents() {
     } else if (action === 'edit') {
       const intv = state.adminInterventions.find((item) => item.id === Number(btn.dataset.id));
       if (intv) openEditInterventionModal(intv);
+    } else if (action === 'edit-stats') {
+      const intv = state.adminInterventions.find((item) => item.id === Number(btn.dataset.id));
+      if (intv) openEditStatsModal(intv);
     } else if (action === 'report') {
       const intv = state.adminInterventions.find((item) => item.id === Number(btn.dataset.id));
       if (intv) openCloseReportModal(intv, 'report');
@@ -2212,6 +2307,15 @@ function bindEvents() {
   document.getElementById('btn-close-edit-int-modal').addEventListener('click', () => {
     editIntModal.classList.add('hidden');
     activeEditIntervention = null;
+  });
+
+  editStatsForm.addEventListener('submit', handleEditStatsSubmit);
+  ['es-hombre', 'es-mujer', 'es-nino', 'es-nina'].forEach((id) => {
+    document.getElementById(id).addEventListener('input', updateEditStatsTotalPreview);
+  });
+  document.getElementById('btn-close-edit-stats-modal').addEventListener('click', () => {
+    editStatsModal.classList.add('hidden');
+    activeEditStatsIntervention = null;
   });
 
   document.getElementById('btn-close-detail').addEventListener('click', closeInterventionDetail);

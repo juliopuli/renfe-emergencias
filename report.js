@@ -1,6 +1,5 @@
-// Generador del Informe de Intervención (.docx) basado en la plantilla oficial Cruz Roja – Renfe
-
-const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+// Generador del Informe de Intervención en PDF EDITABLE (AcroForm)
+// basado exactamente en la plantilla oficial Cruz Roja – Renfe (plantilla_informe.pdf + pdf_fields.json)
 
 export const BLOQUE1_FIELDS = [
   { key: 'codigo_renfe', label: 'Código de incidencia Renfe', placeholder: 'Ej: INC-2026-001' },
@@ -95,40 +94,14 @@ function sanitizeFilenamePart(str) {
     .slice(0, 80);
 }
 
-function directChildren(el, localName) {
-  return Array.from(el.childNodes).filter(
-    (n) => n.nodeType === 1 && n.localName === localName
-  );
-}
-
-function setCellText(doc, tc, text) {
-  const ps = directChildren(tc, 'p');
-  if (ps.length === 0) return;
-
-  const p0 = ps[0];
-  for (let i = 1; i < ps.length; i++) {
-    tc.removeChild(ps[i]);
-  }
-
-  const pPr = directChildren(p0, 'pPr')[0] || null;
-  const firstR = directChildren(p0, 'r')[0] || null;
-  const firstRPr = firstR ? directChildren(firstR, 'rPr')[0] || null : null;
-  const rPrClone = firstRPr ? firstRPr.cloneNode(true) : null;
-
-  Array.from(p0.childNodes).forEach((child) => {
-    if (child !== pPr) p0.removeChild(child);
-  });
-
-  const val = String(text ?? '');
-  if (val !== '') {
-    const r = doc.createElementNS(W_NS, 'w:r');
-    if (rPrClone) r.appendChild(rPrClone);
-    const t = doc.createElementNS(W_NS, 'w:t');
-    t.setAttribute('xml:space', 'preserve');
-    t.textContent = val;
-    r.appendChild(t);
-    p0.appendChild(r);
-  }
+// Reemplaza caracteres fuera de WinAnsi (Helvetica estándar) para evitar errores en pdf-lib
+function sanitizeWinAnsi(str) {
+  return String(str ?? '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/[^\x20-\x7E\xA0-\xFF\u20AC\n]/g, '');
 }
 
 function extractUniqueOperators(distributions) {
@@ -146,23 +119,30 @@ function extractUniqueOperators(distributions) {
   return names;
 }
 
-export async function generateInterventionDocx({ intervention, distributions, bloque1 = {}, bloque42 = null }) {
-  if (typeof window.JSZip === 'undefined') {
-    throw new Error('No se pudo cargar la librería JSZip para generar el documento Word.');
+export async function generateInterventionPdf({ intervention, distributions, bloque1 = {}, bloque42 = null }) {
+  if (typeof window.PDFLib === 'undefined') {
+    throw new Error('No se pudo cargar la librería pdf-lib para generar el PDF editable.');
   }
 
-  const res = await fetch('./plantilla_informe.docx?v=4');
-  if (!res.ok) {
-    throw new Error('No se pudo cargar la plantilla oficial del informe.');
-  }
-  const buffer = await res.arrayBuffer();
-  const zip = await window.JSZip.loadAsync(buffer);
-  const xmlStr = await zip.file('word/document.xml').async('string');
+  const [pdfRes, fieldsRes] = await Promise.all([
+    fetch('./plantilla_informe.pdf?v=1.3.0'),
+    fetch('./pdf_fields.json?v=1.3.0'),
+  ]);
 
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(xmlStr, 'application/xml');
-  const body = doc.getElementsByTagNameNS(W_NS, 'body')[0];
-  const tables = directChildren(body, 'tbl');
+  if (!pdfRes.ok || !fieldsRes.ok) {
+    throw new Error('No se pudo cargar la plantilla oficial del informe PDF.');
+  }
+
+  const [pdfBytes, fieldDefs] = await Promise.all([
+    pdfRes.arrayBuffer(),
+    fieldsRes.json(),
+  ]);
+
+  const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
+  const pdfDoc = await PDFDocument.load(pdfBytes);
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const pages = pdfDoc.getPages();
+  const form = pdfDoc.getForm();
 
   const stats = intervention.stats || {
     total_personas: 0,
@@ -171,151 +151,132 @@ export async function generateInterventionDocx({ intervention, distributions, bl
   };
   const p = stats.personas;
   const prod = stats.productos;
-
-  // ── BLOQUE 1 (tables[1]): 12 filas, columna 1 = valor ──
-  const b1Table = tables[1];
-  const b1Rows = directChildren(b1Table, 'tr');
-  const b1Values = [
-    bloque1.codigo_renfe || '',
-    bloque1.codigo_cre || '',
-    formatDateES(bloque1.fecha || ''),
-    bloque1.hora_alerta || '',
-    bloque1.hora_desactivacion || '',
-    bloque1.punto_operativo || '',
-    bloque1.coa || '',
-    bloque1.tipo_incidencia || '',
-    bloque1.trenes_afectados || '',
-    bloque1.ubicacion || '',
-    bloque1.personas_afectadas || '',
-    bloque1.enlace_renfe || '',
-  ];
-  b1Values.forEach((val, idx) => {
-    if (b1Rows[idx]) {
-      const tcs = directChildren(b1Rows[idx], 'tc');
-      if (tcs[1]) setCellText(doc, tcs[1], val);
-    }
-  });
-
-  // ── BLOQUE 2 (tables[2]): Composición del equipo movilizado ──
-  const b2Table = tables[2];
-  let b2Rows = directChildren(b2Table, 'tr');
-  const operators = extractUniqueOperators(distributions);
-
-  // Añadir filas extra si hay más operadores que filas en la plantilla
-  const availableDataRows = b2Rows.length - 1;
-  if (operators.length > availableDataRows && availableDataRows > 0) {
-    const templateRow = b2Rows[b2Rows.length - 1];
-    for (let i = availableDataRows; i < operators.length; i++) {
-      const cloned = templateRow.cloneNode(true);
-      b2Table.appendChild(cloned);
-    }
-    b2Rows = directChildren(b2Table, 'tr');
-  }
-
-  operators.forEach((opName, idx) => {
-    const row = b2Rows[idx + 1];
-    if (!row) return;
-    const tcs = directChildren(row, 'tc');
-    if (tcs[0]) setCellText(doc, tcs[0], String(idx + 1));
-    if (tcs[1]) setCellText(doc, tcs[1], opName);
-  });
-
-  // ── BLOQUE 4.2 (tables[6]): Actuaciones realizadas (7 filas) ──
-  const b42Rows = directChildren(tables[6], 'tr');
   const totalMenores = (p.nino || 0) + (p.nina || 0);
   const b42Data = bloque42 || buildDefaultBloque42(stats);
+  const operators = extractUniqueOperators(distributions);
 
-  BLOQUE42_ITEMS.forEach((item, idx) => {
-    const row = b42Rows[idx + 1];
-    if (!row) return;
+  // Construir mapa de valores pre-rellenos (todos los demás campos quedan vacíos pero 100% editables)
+  const textValues = {
+    // Bloque 1
+    b1_codigo_renfe: bloque1.codigo_renfe || '',
+    b1_codigo_cre: bloque1.codigo_cre || '',
+    b1_fecha: formatDateES(bloque1.fecha || ''),
+    b1_hora_alerta: bloque1.hora_alerta || '',
+    b1_hora_desactivacion: bloque1.hora_desactivacion || '',
+    b1_punto_operativo: bloque1.punto_operativo || '',
+    b1_coa: bloque1.coa || '',
+    b1_tipo_incidencia: bloque1.tipo_incidencia || '',
+    b1_trenes_afectados: bloque1.trenes_afectados || '',
+    b1_ubicacion: bloque1.ubicacion || '',
+    b1_personas_afectadas: bloque1.personas_afectadas || '',
+    b1_enlace_renfe: bloque1.enlace_renfe || '',
+  };
+
+  // Bloque 2: Nombres de los operadores
+  operators.slice(0, 9).forEach((opName, idx) => {
+    textValues[`b2_nombre_${idx + 1}`] = opName;
+  });
+
+  // Bloque 4.2: Observaciones y checkboxes
+  const checkboxValues = {};
+  for (const item of BLOQUE42_ITEMS) {
     const entry = b42Data[item.key] || { checked: false, obs: '' };
-    const tcs = directChildren(row, 'tc');
-    if (tcs[0]) setCellText(doc, tcs[0], entry.checked ? '☑' : '☐');
-    if (tcs[2]) setCellText(doc, tcs[2], entry.obs || '');
-  });
+    checkboxValues[`b42_chk_${item.key}`] = Boolean(entry.checked);
+    textValues[`b42_obs_${item.key}`] = entry.obs || '';
+  }
 
-  // ── BLOQUE 5.1 (tables[7]): Personas atendidas ──
+  // Bloque 5.1: Personas atendidas
   if (stats.total_personas > 0) {
-    const b51Rows = directChildren(tables[7], 'tr');
     const resumenPersonas = `Hombres: ${p.hombre}, Mujeres: ${p.mujer}, Niños: ${p.nino}, Niñas: ${p.nina}`;
-    if (b51Rows[1]) {
-      const tcs = directChildren(b51Rows[1], 'tc');
-      setCellText(doc, tcs[1], String(stats.total_personas));
-      setCellText(doc, tcs[2], resumenPersonas);
-    }
-    if (b51Rows[5]) {
-      const tcs = directChildren(b51Rows[5], 'tc');
-      setCellText(doc, tcs[1], String(stats.total_personas));
-      setCellText(doc, tcs[2], resumenPersonas);
-    }
+    textValues.b51_num_1 = String(stats.total_personas);
+    textValues.b51_obs_1 = resumenPersonas;
+    textValues.b51_num_5 = String(stats.total_personas);
+    textValues.b51_obs_5 = resumenPersonas;
   }
 
-  // ── BLOQUE 5.2 (tables[8]): Personas en situación de especial vulnerabilidad ──
-  const b52Rows = directChildren(tables[8], 'tr');
-  if (b52Rows[2]) {
-    const tcs = directChildren(b52Rows[2], 'tc');
-    setCellText(doc, tcs[1], String(totalMenores));
-    if (totalMenores > 0) {
-      setCellText(doc, tcs[2], `Niños: ${p.nino}, Niñas: ${p.nina}`);
-    }
+  // Bloque 5.2: Menores
+  textValues.b52_num_2 = String(totalMenores);
+  if (totalMenores > 0) {
+    textValues.b52_obs_2 = `Niños: ${p.nino}, Niñas: ${p.nina}`;
   }
 
-  // ── BLOQUE 6 (tables[9]): Material empleado ──
-  const b6Rows = directChildren(tables[9], 'tr');
-  const materialRows = [
-    { rowIdx: 1, qty: prod.manta || 0, unit: UNIT_COSTS.manta },
-    { rowIdx: 2, qty: prod.manta_sirius || 0, unit: UNIT_COSTS.manta_sirius },
-    { rowIdx: 3, qty: prod.agua || 0, unit: UNIT_COSTS.agua },
-    { rowIdx: 4, qty: prod.barrita || 0, unit: UNIT_COSTS.barrita },
-    { rowIdx: 5, qty: prod.toallitas || 0, unit: UNIT_COSTS.toallitas },
-  ];
-
+  // Bloque 6: Material empleado y costes
+  const matKeys = ['manta', 'manta_sirius', 'agua', 'barrita', 'toallitas'];
   let subtotalMaterial = 0;
-  for (const item of materialRows) {
-    const cost = item.qty * item.unit;
+  for (const key of matKeys) {
+    const qty = prod[key] || 0;
+    const cost = qty * UNIT_COSTS[key];
     subtotalMaterial += cost;
-    const tcs = directChildren(b6Rows[item.rowIdx], 'tc');
-    setCellText(doc, tcs[2], String(item.qty));
-    setCellText(doc, tcs[4], formatEuro(cost));
+    textValues[`b6_qty_${key}`] = String(qty);
+    textValues[`b6_cost_${key}`] = formatEuro(cost);
   }
+  textValues.b6_subtotal = formatEuro(subtotalMaterial);
+  textValues.b74_row_1 = formatEuro(subtotalMaterial);
 
-  // Fila 8: Subtotal material (a)
-  if (b6Rows[8]) {
-    const tcs = directChildren(b6Rows[8], 'tc');
-    setCellText(doc, tcs[4], formatEuro(subtotalMaterial));
-  }
+  // Crear todos los 196 campos AcroForm interactivos (editables) en sus posiciones exactas
+  const fieldBg = rgb(0.985, 0.992, 1.0);
+  const chkBg = rgb(1.0, 1.0, 1.0);
+  const chkBorder = rgb(0.45, 0.49, 0.56);
+  const textColor = rgb(0.07, 0.09, 0.15);
 
-  // También rellenamos la fila (a) del cuadro resumen 7.4 (tables[13])
-  if (tables[13]) {
-    const b74Rows = directChildren(tables[13], 'tr');
-    if (b74Rows[1]) {
-      const tcs = directChildren(b74Rows[1], 'tc');
-      setCellText(doc, tcs[1], formatEuro(subtotalMaterial));
+  for (const f of fieldDefs) {
+    const page = pages[f.page];
+    if (!page) continue;
+
+    if (f.type === 'checkbox') {
+      const cb = form.createCheckBox(f.name);
+      cb.addToPage(page, {
+        x: f.x,
+        y: f.y,
+        width: f.w,
+        height: f.h,
+        backgroundColor: chkBg,
+        borderColor: chkBorder,
+        borderWidth: 0.8,
+        textColor,
+      });
+      if (checkboxValues[f.name]) {
+        cb.check();
+      }
+    } else {
+      const tf = form.createTextField(f.name);
+      if (f.type === 'multiline') {
+        tf.enableMultiline();
+      }
+      tf.addToPage(page, {
+        x: f.x,
+        y: f.y,
+        width: f.w,
+        height: f.h,
+        backgroundColor: fieldBg,
+        borderWidth: 0,
+        textColor,
+      });
+      tf.setFontSize(f.type === 'multiline' ? 8.5 : 8.8);
+      const val = textValues[f.name];
+      if (val !== undefined && val !== '') {
+        tf.setText(sanitizeWinAnsi(val));
+      }
     }
   }
 
-  // Serializar XML y descargar .docx
-  const serializer = new XMLSerializer();
-  const updatedXml = serializer.serializeToString(doc);
-  zip.file('word/document.xml', updatedXml);
+  // Generar apariencias visuales manteniendo TODOS los campos 100% editables (NO flatten)
+  form.updateFieldAppearances(font);
 
-  const blob = await zip.generateAsync({
-    type: 'blob',
-    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  });
+  const outBytes = await pdfDoc.save();
+  const blob = new Blob([outBytes], { type: 'application/pdf' });
 
   const datePrefix = getFileDatePrefix(bloque1.fecha, intervention.created_at);
   const placeName = sanitizeFilenamePart(bloque1.ubicacion || intervention.location || intervention.title);
-  const filename = `${datePrefix} Intervención Renfe ${placeName}.docx`;
+  const filename = `${datePrefix} Intervención Renfe ${placeName}.pdf`;
 
-  const mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  const file = new File([blob], filename, { type: mimeType });
+  const file = new File([blob], filename, { type: 'application/pdf' });
 
-  // En móvil (iPhone / Android), abrir la hoja nativa de compartir (WhatsApp, Correo, Archivos...)
+  // En móvil (iPhone / Android), abrir directamente el menú nativo Compartir (WhatsApp, Correo, Archivos...)
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     const shareData = {
       files: [file],
-      title: filename.replace(/\.docx$/i, ''),
+      title: filename.replace(/\.pdf$/i, ''),
       text: `Informe de Intervención Renfe - CRE (${placeName})`,
     };
     const canShareFiles = typeof navigator.canShare === 'function'
@@ -330,12 +291,11 @@ export async function generateInterventionDocx({ intervention, distributions, bl
         if (err && err.name === 'AbortError') {
           return { filename, shared: false, cancelled: true };
         }
-        // Si falla compartir por otro motivo, descargar directamente como respaldo
       }
     }
   }
 
-  // Respaldo en ordenador o navegadores sin Web Share de archivos: descarga directa
+  // Respaldo en ordenador: descarga directa del PDF editable
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'renfe-emergencias-v1.2.0';
+const CACHE_NAME = 'renfe-emergencias-v1.3.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -12,7 +12,8 @@ const APP_SHELL = [
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
-  './plantilla_informe.docx',
+  './plantilla_informe.pdf',
+  './pdf_fields.json',
 ];
 
 self.addEventListener('install', (event) => {

@@ -624,7 +624,7 @@ def build_gestor_manual(version):
             {
                 'num': 3, 'tx': 0.28, 'ty': 0.60, 'color': PURPLE,
                 'title': 'Interruptor «Mostrar cerradas»',
-                'desc': 'Por defecto solo aparecen las intervenciones activas. Activa este interruptor para ver las cerradas, reabrirlas o volver a descargar su Word.'
+                'desc': 'Por defecto solo ves las activas. Actívalo para ver las cerradas, editar sus totales (personas y productos), reabrirlas o volver a generar su PDF editable.'
             },
             {
                 'num': 4, 'tx': 0.26, 'ty': 0.745, 'color': GREEN,
@@ -666,12 +666,12 @@ def build_gestor_manual(version):
     )
     ctx.show_page()
 
-    # PAGE 4: 2-Step Close + Word Export (Dual phone layout!)
+    # PAGE 4: 2-Step Close + Editable PDF Export (Dual phone layout!)
     draw_header_footer(ctx, role_title, 4, total, version)
     top_y = draw_section_banner(
         ctx,
-        '4. Cerrar intervención y generar Informe Word oficial',
-        'Al pulsar «Cerrar intervención» se completan 2 pasos rápidos y se descarga automáticamente el documento Word.',
+        '4. Cerrar intervención y generar Informe PDF editable',
+        'Al pulsar «Cerrar intervención» se completan 2 pasos rápidos y se genera el PDF oficial editable (idéntico al Word).',
         y=80
     )
 
@@ -698,14 +698,14 @@ def build_gestor_manual(version):
     box_w = (PAGE_W - 64 - 12) / 2
     y1 = draw_tip_box(
         ctx, 32, info_y, box_w,
-        '① Bloque 1 (Identificación)',
-        'Rellena las 12 preguntas del Bloque 1. Cualquier campo que dejes vacío aparecerá en blanco en el Word. Todo queda guardado en la nube: si reabres y vuelves a cerrar, aparecerá prerrelleno.',
+        '① Bloque 1 y edición de totales',
+        'Rellena las 12 preguntas del Bloque 1 (las vacías quedan editables en blanco). Una vez cerrada, en «Mostrar cerradas» dispones de «Editar totales» para corregir personas y productos si hace falta.',
         bg=PURPLE_LIGHT, border_col=PURPLE, title_col=PURPLE
     )
     y2 = draw_tip_box(
         ctx, 32 + box_w + 12, info_y, box_w,
-        '② Bloque 4.2 y compartir Word',
-        'Ya vienen marcadas las prestaciones detectadas automáticamente. Al guardar genera «AAAA_MM_DD Intervención Renfe <lugar>.docx» (Bloques 1, 2, 4.2, 5.1, 5.2 y 6) y en móvil abre directamente Compartir (WhatsApp, Correo); en PC lo descarga.',
+        '② Bloque 4.2 y PDF editable',
+        'Genera «AAAA_MM_DD Intervención Renfe <lugar>.pdf» con los 196 campos interactivos (Bloques 1, 2, 4.2, 5.1, 5.2 y 6 ya rellenos y editables). En móvil abre Compartir (WhatsApp, Correo); en PC lo descarga.',
         bg=GREEN_BG, border_col=GREEN, title_col=GREEN
     )
 
@@ -747,8 +747,8 @@ def build_admin_manual(version):
             },
             {
                 'num': 4, 'tx': 0.70, 'ty': 0.725, 'color': PURPLE,
-                'title': 'Cierre, compartir Word y Reapertura',
-                'desc': 'Igual que el Gestor: sigue el reparto en vivo, cierra con Bloque 1 + Bloque 4.2 y comparte el Word oficial por WhatsApp o correo desde el móvil.'
+                'title': 'Cierre, editar totales y PDF editable',
+                'desc': 'Cierra con Bloque 1 + 4.2, comparte el PDF oficial editable por WhatsApp/correo y modifica totales de personas o productos en intervenciones cerradas.'
             },
         ],
         tip={

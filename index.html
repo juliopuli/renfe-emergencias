@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png?v=10" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=10" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg?v=10" />
-  <link rel="stylesheet" href="./styles.css?v=1.2.0" />
+  <link rel="stylesheet" href="./styles.css?v=1.3.0" />
 </head>
 <body>
   <div id="app">
@@ -75,7 +75,7 @@
               Continuar al PIN →
             </button>
           </form>
-          <p id="app-version-tag" class="version-tag">v1.2.0</p>
+          <p id="app-version-tag" class="version-tag">v1.3.0</p>
         </main>
       </div>
     </section>
@@ -501,7 +501,7 @@
           <div class="b42-actions-row">
             <button id="btn-back-to-b1" type="button" class="btn-secondary">← Volver al Bloque 1</button>
             <button id="btn-submit-b42" type="submit" class="btn-primary btn-lg" style="flex:1;">
-              Cerrar intervención y compartir Word (.docx)
+              Cerrar intervención y compartir PDF editable
             </button>
           </div>
         </form>
@@ -577,6 +577,72 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL: EDIT CLOSED INTERVENTION STATS ==================== -->
+    <div id="edit-stats-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-stats-title">
+      <div class="modal-sheet" style="max-width:520px;">
+        <header class="modal-header">
+          <div>
+            <span id="edit-stats-badge" class="pin-mini-badge">PIN ----</span>
+            <h2 id="edit-stats-title">Modificar totales de intervención cerrada</h2>
+          </div>
+          <button id="btn-close-edit-stats-modal" class="btn-ghost-sm" type="button">✕ Cancelar</button>
+        </header>
+        <form id="edit-stats-form" class="modal-body">
+          <div style="display:flex;align-items:center;justify-content:space-between;background:var(--brand-light);border:1.5px solid #F5D0FE;border-radius:12px;padding:10px 14px;">
+            <strong style="color:var(--brand);font-size:0.92rem;">Total personas atendidas</strong>
+            <strong id="edit-stats-total-preview" style="color:var(--brand);font-size:1.3rem;">0</strong>
+          </div>
+
+          <h3 style="margin:4px 0 0;font-size:0.92rem;color:var(--text-muted);">Personas atendidas</h3>
+          <div class="form-grid">
+            <div class="field">
+              <label for="es-hombre">Hombres</label>
+              <input id="es-hombre" name="hombre" type="number" min="0" step="1" inputmode="numeric" required />
+            </div>
+            <div class="field">
+              <label for="es-mujer">Mujeres</label>
+              <input id="es-mujer" name="mujer" type="number" min="0" step="1" inputmode="numeric" required />
+            </div>
+            <div class="field">
+              <label for="es-nino">Niños</label>
+              <input id="es-nino" name="nino" type="number" min="0" step="1" inputmode="numeric" required />
+            </div>
+            <div class="field">
+              <label for="es-nina">Niñas</label>
+              <input id="es-nina" name="nina" type="number" min="0" step="1" inputmode="numeric" required />
+            </div>
+          </div>
+
+          <h3 style="margin:4px 0 0;font-size:0.92rem;color:var(--text-muted);">Productos entregados</h3>
+          <div class="form-grid">
+            <div class="field">
+              <label for="es-agua">💧 Agua</label>
+              <input id="es-agua" name="agua" type="number" min="0" step="1" inputmode="numeric" required />
+            </div>
+            <div class="field">
+              <label for="es-barrita">⚡ Barrita energética</label>
+              <input id="es-barrita" name="barrita" type="number" min="0" step="1" inputmode="numeric" required />
+            </div>
+            <div class="field">
+              <label for="es-manta">🧣 Manta</label>
+              <input id="es-manta" name="manta" type="number" min="0" step="1" inputmode="numeric" required />
+            </div>
+            <div class="field">
+              <label for="es-toallitas">🧻 Toallitas refrescantes</label>
+              <input id="es-toallitas" name="toallitas" type="number" min="0" step="1" inputmode="numeric" required />
+            </div>
+            <div class="field field-full">
+              <label for="es-manta-sirius">✨ Manta térmica</label>
+              <input id="es-manta-sirius" name="manta_sirius" type="number" min="0" step="1" inputmode="numeric" required />
+            </div>
+          </div>
+
+          <div id="edit-stats-error" class="inline-error hidden" role="alert"></div>
+          <button id="btn-save-edit-stats" type="submit" class="btn-primary btn-lg">Guardar nuevos totales</button>
+        </form>
+      </div>
+    </div>
+
     <!-- ==================== MODAL: PWA INSTALL GUIDE (?instalar=1) ==================== -->
     <div id="install-pwa-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="install-pwa-title">
       <div class="modal-sheet" style="max-width:440px;">
@@ -598,7 +664,7 @@
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script type="module" src="./app.js?v=1.2.0"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script type="module" src="./app.js?v=1.3.0"></script>
 </body>
 </html>
