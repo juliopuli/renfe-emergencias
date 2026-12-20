@@ -1,6 +1,6 @@
-import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.3.1';
-import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.3.1';
-import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionPdf } from './report.js?v=1.3.1';
+import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.4.0';
+import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.4.0';
+import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionPdf } from './report.js?v=1.4.0';
 
 // ==================== STORAGE KEYS ====================
 const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';
@@ -27,6 +27,7 @@ const state = {
   adminUser: null, // { id, name, role, province }
   adminInterventions: [],
   staffList: [],
+  revealedStaffPins: new Set(),
   activeAdminTab: 'interventions',
   adminPollTimer: null,
   syncInProgress: false,
@@ -945,6 +946,7 @@ function switchAdminTab(tabName) {
   });
 
   if (tabName === 'staff') {
+    state.revealedStaffPins.clear();
     loadStaffList();
   } else if (tabName === 'interventions') {
     loadAdminInterventions();
@@ -1255,8 +1257,10 @@ function renderStaffList() {
     );
     const canChangePin = isSelf || canDelete;
 
-    const isMasked = Boolean(u.pin_masked);
-    const pendingFirstLogin = !isSelf && !isMasked && u.has_logged_in === false;
+    const canViewPin = !u.pin_masked;
+    const isRevealed = canViewPin && state.revealedStaffPins.has(u.id);
+    const displayedPin = isRevealed ? u.pin : '******';
+    const pendingFirstLogin = !isSelf && canViewPin && u.has_logged_in === false;
 
     return `
       <article class="staff-card">
@@ -1269,8 +1273,9 @@ function renderStaffList() {
           <span class="staff-province">📍 ${escapeHtml(u.role === 'superadmin' ? 'Todas las provincias' : u.province)}</span>
         </div>
         <div class="staff-pin-actions">
-          <span class="staff-pin-pill" title="${isMasked ? 'PIN oculto por seguridad' : 'PIN de acceso'}">PIN ${escapeHtml(u.pin)}</span>
-          ${!isMasked ? `<button type="button" class="btn-secondary" data-staff-action="copy" data-pin="${escapeHtml(u.pin)}">Copiar</button>` : ''}
+          <span class="staff-pin-pill" title="${canViewPin ? (isRevealed ? 'PIN visible' : 'Pulsa Ver PIN para mostrarlo') : 'PIN oculto por seguridad'}">PIN ${escapeHtml(displayedPin)}</span>
+          ${canViewPin ? `<button type="button" class="btn-secondary" data-staff-action="toggle-pin" data-id="${u.id}">${isRevealed ? '🙈 Ocultar' : '👁️ Ver PIN'}</button>` : ''}
+          ${canViewPin ? `<button type="button" class="btn-secondary" data-staff-action="copy" data-pin="${escapeHtml(u.pin)}">Copiar</button>` : ''}
           ${canChangePin ? `<button type="button" class="btn-secondary" data-staff-action="change-pin" data-id="${u.id}">🔑 Cambiar PIN</button>` : ''}
           ${canDelete ? `<button type="button" class="btn-danger-sm" data-staff-action="delete" data-id="${u.id}" data-name="${escapeHtml(u.name)}">Eliminar</button>` : ''}
         </div>
@@ -2260,7 +2265,15 @@ function bindEvents() {
   staffListEl.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-staff-action]');
     if (!btn) return;
-    if (btn.dataset.staffAction === 'copy') {
+    if (btn.dataset.staffAction === 'toggle-pin') {
+      const id = Number(btn.dataset.id);
+      if (state.revealedStaffPins.has(id)) {
+        state.revealedStaffPins.delete(id);
+      } else {
+        state.revealedStaffPins.add(id);
+      }
+      renderStaffList();
+    } else if (btn.dataset.staffAction === 'copy') {
       copyText(btn.dataset.pin);
     } else if (btn.dataset.staffAction === 'change-pin') {
       const target = state.staffList.find((u) => u.id === Number(btn.dataset.id));

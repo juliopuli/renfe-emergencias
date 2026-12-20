@@ -790,32 +790,32 @@ def build_admin_manual(version):
     )
     ctx.show_page()
 
-    # PAGE 3: Staff List, PIN Privacy (******) and Reset
+    # PAGE 3: Staff List, PIN Privacy (******) and Ver PIN button
     build_single_phone_page(
         ctx, role_title, 3, total, version,
         '3. Control de PINs y privacidad (******)',
-        'Cómo consultar, copiar, resetear o revocar el acceso de los gestores de tu provincia.',
+        'Todos los PINs aparecen ocultos con asteriscos a primera vista. Solo los permitidos tienen botón «Ver PIN».',
         '11_admin_staff_list.png',
         [
             {
-                'num': 1, 'tx': 0.30, 'ty': 0.37, 'color': PURPLE,
-                'title': 'Tu propio PIN siempre visible',
-                'desc': 'Cada usuario puede ver siempre su propio PIN (marcado como «Tú»). Puedes cambiarlo con «Cambiar PIN» o en la pestaña «Cambiar mi PIN».'
+                'num': 1, 'tx': 0.56, 'ty': 0.37, 'color': PURPLE,
+                'title': 'Tu propio PIN: botón «Ver PIN»',
+                'desc': 'A primera vista aparece con asteriscos («******»). Pulsa «Ver PIN» para mostrarlo temporalmente u «Ocultar» para volver a taparlo.'
             },
             {
-                'num': 2, 'tx': 0.35, 'ty': 0.585, 'color': GREEN,
-                'title': 'Recién creado: PIN visible',
-                'desc': 'Mientras el gestor no haya entrado por primera vez («Pendiente 1er acceso»), su PIN aparece visible con botón «Copiar» para que puedas entregárselo.'
+                'num': 2, 'tx': 0.56, 'ty': 0.585, 'color': GREEN,
+                'title': 'Recién creado: «Ver PIN» y «Copiar»',
+                'desc': 'Mientras el gestor no haya entrado («Pendiente 1er acceso»), puedes pulsar «Ver PIN» o «Copiar» para entregárselo de forma segura.'
             },
             {
-                'num': 3, 'tx': 0.30, 'ty': 0.77, 'color': RED,
-                'title': 'Tras su 1er acceso: asteriscos (******)',
-                'desc': 'En cuanto el gestor inicia sesión por primera vez, el servidor oculta su PIN con «******» por seguridad. Nadie más podrá verlo.'
+                'num': 3, 'tx': 0.30, 'ty': 0.80, 'color': RED,
+                'title': 'Tras su 1er acceso: oculto para siempre',
+                'desc': 'En cuanto el gestor entra por primera vez, desaparece el botón «Ver PIN» y el servidor solo devuelve «******» por seguridad.'
             },
             {
-                'num': 4, 'tx': 0.58, 'ty': 0.77, 'color': RED,
+                'num': 4, 'tx': 0.58, 'ty': 0.80, 'color': RED,
                 'title': 'Cambiar PIN o Eliminar acceso',
-                'desc': 'Si un gestor olvida su PIN, pulsa «Cambiar PIN» para asignarle uno nuevo de 6 dígitos (se verá visible hasta que vuelva a entrar). Usa «Eliminar» para revocar su acceso.'
+                'desc': 'Si olvida su clave, pulsa «Cambiar PIN» para asignarle una nueva de 6 dígitos (podrás verla con «Ver PIN» hasta que entre). Usa «Eliminar» para revocar su acceso.'
             },
         ],
         show_qr=True

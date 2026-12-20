@@ -125,8 +125,8 @@ export async function generateInterventionPdf({ intervention, distributions, blo
   }
 
   const [pdfRes, fieldsRes] = await Promise.all([
-    fetch('./plantilla_informe.pdf?v=1.3.1'),
-    fetch('./pdf_fields.json?v=1.3.1'),
+    fetch('./plantilla_informe.pdf?v=1.4.0'),
+    fetch('./pdf_fields.json?v=1.4.0'),
   ]);
 
   if (!pdfRes.ok || !fieldsRes.ok) {
