@@ -624,7 +624,7 @@ def build_gestor_manual(version):
             {
                 'num': 3, 'tx': 0.28, 'ty': 0.60, 'color': PURPLE,
                 'title': 'Interruptor «Mostrar cerradas»',
-                'desc': 'Por defecto solo ves las activas. Actívalo para ver las cerradas, editar sus totales (personas y productos), reabrirlas o volver a generar su PDF editable.'
+                'desc': 'Por defecto solo ves las activas. Actívalo para ver las cerradas, editar sus totales, descargar su PDF bloqueado o generar el informe si se cerró sin él.'
             },
             {
                 'num': 4, 'tx': 0.26, 'ty': 0.745, 'color': GREEN,
@@ -666,12 +666,12 @@ def build_gestor_manual(version):
     )
     ctx.show_page()
 
-    # PAGE 4: 2-Step Close + Editable PDF Export (Dual phone layout!)
+    # PAGE 4: Close Choice + 7-Step Report Wizard (Bloques 1-9) + Locking
     draw_header_footer(ctx, role_title, 4, total, version)
     top_y = draw_section_banner(
         ctx,
-        '4. Cerrar intervención y generar Informe PDF editable',
-        'Al pulsar «Cerrar intervención» se completan 2 pasos rápidos y se genera el PDF oficial editable (idéntico al Word).',
+        '4. Cerrar intervención y asistente de Informe PDF (Bloques 1-9)',
+        'Al pulsar «Cerrar intervención» eliges si cerrar el informe ahora o solo cerrar. Una vez generado queda bloqueado.',
         y=80
     )
 
@@ -682,9 +682,9 @@ def build_gestor_manual(version):
 
     # Labels above each phone
     draw_badge(ctx, p1_x + 12, p_y - 10, 1, color=PURPLE)
-    draw_wrapped(ctx, 'Paso 1: Bloque 1', p1_x + 28, p_y - 6, p_w - 28, 12, color=PURPLE, size=10.0, bold=True)
-    draw_badge(ctx, p2_x + 12, p_y - 10, 2, color=RED)
-    draw_wrapped(ctx, 'Paso 2: Bloque 4.2', p2_x + 28, p_y - 6, p_w - 28, 12, color=RED, size=10.0, bold=True)
+    draw_wrapped(ctx, 'Paso 1/7: Bloque 1', p1_x + 28, p_y - 6, p_w - 28, 12, color=PURPLE, size=10.0, bold=True)
+    draw_badge(ctx, p2_x + 12, p_y - 10, 4, color=RED)
+    draw_wrapped(ctx, 'Paso 4/7: Bloque 4', p2_x + 28, p_y - 6, p_w - 28, 12, color=RED, size=10.0, bold=True)
 
     _, ph = draw_phone_screenshot(ctx, '07_close_b1.png', p1_x, p_y + 6, p_w)
     draw_phone_screenshot(ctx, '08_close_b42.png', p2_x, p_y + 6, p_w)
@@ -698,14 +698,14 @@ def build_gestor_manual(version):
     box_w = (PAGE_W - 64 - 12) / 2
     y1 = draw_tip_box(
         ctx, 32, info_y, box_w,
-        '① Bloque 1 y edición de totales',
-        'Rellena las 12 preguntas del Bloque 1 (las vacías quedan editables en blanco). Una vez cerrada, en «Mostrar cerradas» dispones de «Editar totales» para corregir personas y productos si hace falta.',
+        '1. Decisión al cerrar y 7 pasos (Bloques 1-9)',
+        'El sistema pregunta si quieres cerrar el informe. Con «No» solo cierra la intervención. Con «Sí» completas 7 pasos (Bloques 1 a 9, sin Bloque 10); tiempos, km, costes y totales se calculan solos.',
         bg=PURPLE_LIGHT, border_col=PURPLE, title_col=PURPLE
     )
     y2 = draw_tip_box(
         ctx, 32 + box_w + 12, info_y, box_w,
-        '② Bloque 4.2 y PDF editable',
-        'Genera «AAAA_MM_DD Intervención Renfe <lugar>.pdf» con los 196 campos interactivos (Bloques 1, 2, 4.2, 5.1, 5.2 y 6 ya rellenos y editables). En móvil abre Compartir (WhatsApp, Correo); en PC lo descarga.',
+        '2. Bloqueo del informe y descarga ilimitada',
+        'Al generar «AAAA_MM_DD Intervención Renfe <lugar>.pdf» (196 campos editables), queda bloqueado: podrás descargarlo o compartirlo sin modificarlo. Solo Admin/SuperAdmin habilita generar uno nuevo.',
         bg=GREEN_BG, border_col=GREEN, title_col=GREEN
     )
 
@@ -747,8 +747,8 @@ def build_admin_manual(version):
             },
             {
                 'num': 4, 'tx': 0.70, 'ty': 0.725, 'color': PURPLE,
-                'title': 'Cierre, editar totales y PDF editable',
-                'desc': 'Cierra con Bloque 1 + 4.2, comparte el PDF oficial editable por WhatsApp/correo y modifica totales de personas o productos en intervenciones cerradas.'
+                'title': 'Cierre, bloqueo y «Permitir nuevo informe»',
+                'desc': 'Cierra con o sin informe (Bloques 1-9) y edita totales en cerradas. Solo Admin y SuperAdmin ven «Permitir nuevo informe» para desbloquear un informe ya generado.'
             },
         ],
         tip={

@@ -1,5 +1,6 @@
-// Generador del Informe de Intervención en PDF EDITABLE (AcroForm)
-// basado exactamente en la plantilla oficial Cruz Roja – Renfe (plantilla_informe.pdf + pdf_fields.json)
+// Generador del Informe de Intervención en PDF EDITABLE (AcroForm) — Bloques 1 al 9 (sin Bloque 10)
+// Incluye cálculos automáticos de tiempos (Bloque 3), totales de personas (Bloque 5),
+// material y costes variables (Bloques 6 y 7.1–7.4).
 
 export const BLOQUE1_FIELDS = [
   { key: 'codigo_renfe', label: 'Código de incidencia Renfe', placeholder: 'Ej: INC-2026-001' },
@@ -16,6 +17,19 @@ export const BLOQUE1_FIELDS = [
   { key: 'enlace_renfe', label: 'Persona enlace de Renfe en terreno', placeholder: 'Nombre y teléfono' },
 ];
 
+export const BLOQUE3_HITOS = [
+  { idx: 1, label: 'Detección de la incidencia (T0)' },
+  { idx: 2, label: 'Solicitud de activación (CECON -> COSD)' },
+  { idx: 3, label: 'Recepción y validación por el COSD' },
+  { idx: 4, label: 'Activación al COA' },
+  { idx: 5, label: 'Salida del ERBE desde base' },
+  { idx: 6, label: 'Llegada al punto de incidencia' },
+  { idx: 7, label: 'Contacto con Enlace Renfe' },
+  { idx: 8, label: 'Inicio de prestaciones asistenciales' },
+  { idx: 9, label: 'Comunicación de desactivación' },
+  { idx: 10, label: 'Regreso a base del ERBE tras desactivación' },
+];
+
 export const BLOQUE42_ITEMS = [
   { key: 'alimentos', label: 'Suministro urgente y distribución de alimentos y bebidas' },
   { key: 'abrigo', label: 'Suministro urgente y distribución de elementos de abrigo' },
@@ -24,6 +38,17 @@ export const BLOQUE42_ITEMS = [
   { key: 'sanitaria', label: 'Alerta sanitaria y primeros auxilios básicos' },
   { key: 'pap', label: 'Primeros auxilios psicológicos (PAP): contención emocional, escucha activa, acompañamiento psicosocial' },
   { key: 'pavaff', label: 'Coordinación con el Plan de Asistencia a Víctimas de Accidentes Ferroviarios (PAVAFF) — si procede' },
+];
+
+export const BLOQUE9_DOCS = [
+  { idx: 1, label: 'Tickets de combustible' },
+  { idx: 2, label: 'Justificantes de peajes' },
+  { idx: 3, label: 'Justificantes de dietas (firmados por persona perceptora)' },
+  { idx: 4, label: 'Albaranes o vales de entrega de material a personas usuarias' },
+  { idx: 5, label: 'Facturas correspondientes a otros gastos elegibles' },
+  { idx: 6, label: 'Partes de situación remitidos al COA durante la intervención' },
+  { idx: 7, label: 'Registro en la hoja «5. Registro Intervenciones» del libro Excel de control' },
+  { idx: 8, label: 'Otros documentos' },
 ];
 
 export function buildDefaultBloque42(stats) {
@@ -54,6 +79,21 @@ export function buildDefaultBloque42(stats) {
   };
 }
 
+export function extractUniqueOperators(distributions) {
+  const seen = new Set();
+  const names = [];
+  for (const d of distributions || []) {
+    const raw = String(d.operator_label || '').trim();
+    if (!raw) continue;
+    const key = raw.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      names.push(raw);
+    }
+  }
+  return names;
+}
+
 const UNIT_COSTS = {
   manta: 4.69,
   manta_sirius: 2.35,
@@ -61,9 +101,20 @@ const UNIT_COSTS = {
   barrita: 0.50,
   toallitas: 6.03,
 };
+const KM_RATE = 0.26;
+
+function parseNum(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  const n = Number(String(v).replace(',', '.').replace(/[^\d.-]/g, ''));
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
 
 function formatEuro(amount) {
   return `${amount.toFixed(2).replace('.', ',')} €`;
+}
+
+function formatKm(val) {
+  return Number.isInteger(val) ? String(val) : val.toFixed(1).replace('.', ',');
 }
 
 function formatDateES(isoOrYmd) {
@@ -73,6 +124,51 @@ function formatDateES(isoOrYmd) {
     return `${d}/${m}/${y}`;
   }
   return isoOrYmd;
+}
+
+function parseHmToMinutes(hm) {
+  const m = String(hm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+}
+
+function diffMinutes(startHm, endHm) {
+  const s = parseHmToMinutes(startHm);
+  const e = parseHmToMinutes(endHm);
+  if (s === null || e === null) return null;
+  let d = e - s;
+  if (d < 0) d += 24 * 60; // cruce de medianoche
+  return d;
+}
+
+function computeBloque3Times(bloque3 = {}) {
+  const h = (idx) => (bloque3[idx]?.hora || '').trim();
+  const tActiv = h(4) || h(2);
+  const tSalida = h(5);
+  const tLlegada = h(6);
+  const tInicio = h(2) || h(1);
+  const tFin = h(10) || h(9);
+
+  const puesta = diffMinutes(tActiv, tSalida);
+  const despl = diffMinutes(tSalida, tLlegada);
+  const totalResp = (puesta !== null && despl !== null)
+    ? puesta + despl
+    : diffMinutes(tActiv, tLlegada);
+  const durMin = diffMinutes(tInicio, tFin);
+
+  let durStr = '';
+  if (durMin !== null) {
+    const hrs = Math.floor(durMin / 60);
+    const mins = durMin % 60;
+    durStr = hrs > 0 ? `${hrs} h ${mins} min` : `${mins} min`;
+  }
+
+  return {
+    puesta: puesta !== null ? String(puesta) : '',
+    despl: despl !== null ? String(despl) : '',
+    totalResp: totalResp !== null ? String(totalResp) : '',
+    duracion: durStr,
+  };
 }
 
 function getFileDatePrefix(bloque1Fecha, createdAt) {
@@ -94,7 +190,6 @@ function sanitizeFilenamePart(str) {
     .slice(0, 80);
 }
 
-// Reemplaza caracteres fuera de WinAnsi (Helvetica estándar) para evitar errores en pdf-lib
 function sanitizeWinAnsi(str) {
   return String(str ?? '')
     .replace(/[\u2018\u2019]/g, "'")
@@ -104,29 +199,14 @@ function sanitizeWinAnsi(str) {
     .replace(/[^\x20-\x7E\xA0-\xFF\u20AC\n]/g, '');
 }
 
-function extractUniqueOperators(distributions) {
-  const seen = new Set();
-  const names = [];
-  for (const d of distributions || []) {
-    const raw = String(d.operator_label || '').trim();
-    if (!raw) continue;
-    const key = raw.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      names.push(raw);
-    }
-  }
-  return names;
-}
-
-export async function generateInterventionPdf({ intervention, distributions, bloque1 = {}, bloque42 = null }) {
+export async function generateInterventionPdf({ intervention, distributions, reportData = {} }) {
   if (typeof window.PDFLib === 'undefined') {
     throw new Error('No se pudo cargar la librería pdf-lib para generar el PDF editable.');
   }
 
   const [pdfRes, fieldsRes] = await Promise.all([
-    fetch('./plantilla_informe.pdf?v=1.4.0'),
-    fetch('./pdf_fields.json?v=1.4.0'),
+    fetch('./plantilla_informe.pdf?v=1.5.0'),
+    fetch('./pdf_fields.json?v=1.5.0'),
   ]);
 
   if (!pdfRes.ok || !fieldsRes.ok) {
@@ -152,12 +232,20 @@ export async function generateInterventionPdf({ intervention, distributions, blo
   const p = stats.personas;
   const prod = stats.productos;
   const totalMenores = (p.nino || 0) + (p.nina || 0);
-  const b42Data = bloque42 || buildDefaultBloque42(stats);
-  const operators = extractUniqueOperators(distributions);
 
-  // Construir mapa de valores pre-rellenos (todos los demás campos quedan vacíos pero 100% editables)
+  const bloque1 = reportData.bloque1 || {};
+  const bloque2 = Array.isArray(reportData.bloque2) ? reportData.bloque2 : null;
+  const bloque3 = reportData.bloque3 || {};
+  const bloque41 = reportData.bloque41 || '';
+  const bloque42 = reportData.bloque42 || buildDefaultBloque42(stats);
+  const bloque5 = reportData.bloque5 || {};
+  const bloque6Otros = Array.isArray(reportData.bloque6_otros) ? reportData.bloque6_otros : [];
+  const bloque7 = reportData.bloque7 || {};
+  const bloque8 = reportData.bloque8 || {};
+  const bloque9 = reportData.bloque9 || {};
+
   const textValues = {
-    // Bloque 1
+    // ── BLOQUE 1 ──
     b1_codigo_renfe: bloque1.codigo_renfe || '',
     b1_codigo_cre: bloque1.codigo_cre || '',
     b1_fecha: formatDateES(bloque1.fecha || ''),
@@ -172,35 +260,75 @@ export async function generateInterventionPdf({ intervention, distributions, blo
     b1_enlace_renfe: bloque1.enlace_renfe || '',
   };
 
-  // Bloque 2: Nombres de los operadores
-  operators.slice(0, 9).forEach((opName, idx) => {
-    textValues[`b2_nombre_${idx + 1}`] = opName;
+  // ── BLOQUE 2: Equipo movilizado ──
+  const teamRows = bloque2 && bloque2.length > 0
+    ? bloque2
+    : extractUniqueOperators(distributions).map((name) => ({ nombre: name, perfil: '', vinculacion: '', formacion: '' }));
+
+  teamRows.slice(0, 9).forEach((member, idx) => {
+    const r = idx + 1;
+    textValues[`b2_nombre_${r}`] = member.nombre || '';
+    textValues[`b2_perfil_${r}`] = member.perfil || '';
+    textValues[`b2_vinc_${r}`] = member.vinculacion || '';
+    textValues[`b2_form_${r}`] = member.formacion || '';
   });
 
-  // Bloque 4.2: Observaciones y checkboxes
+  // ── BLOQUE 3: Cronología + Tiempos calculados automáticamente ──
+  for (const hito of BLOQUE3_HITOS) {
+    const row = bloque3[hito.idx] || {};
+    textValues[`b3_hora_${hito.idx}`] = row.hora || '';
+    textValues[`b3_obs_${hito.idx}`] = row.obs || '';
+  }
+  const times = computeBloque3Times(bloque3);
+  textValues.b3_tiempo_1 = times.puesta;
+  textValues.b3_tiempo_2 = times.despl;
+  textValues.b3_tiempo_3 = times.totalResp;
+  textValues.b3_tiempo_4 = times.duracion;
+
+  // ── BLOQUE 4.1 & 4.2 ──
+  textValues.b41_descripcion = bloque41 || '';
   const checkboxValues = {};
   for (const item of BLOQUE42_ITEMS) {
-    const entry = b42Data[item.key] || { checked: false, obs: '' };
+    const entry = bloque42[item.key] || { checked: false, obs: '' };
     checkboxValues[`b42_chk_${item.key}`] = Boolean(entry.checked);
     textValues[`b42_obs_${item.key}`] = entry.obs || '';
   }
 
-  // Bloque 5.1: Personas atendidas
+  // ── BLOQUE 5.1 y 5.2 (con cálculos automáticos sin redundancia) ──
+  const resumenPersonas = `Hombres: ${p.hombre}, Mujeres: ${p.mujer}, Niños: ${p.nino}, Niñas: ${p.nina}`;
   if (stats.total_personas > 0) {
-    const resumenPersonas = `Hombres: ${p.hombre}, Mujeres: ${p.mujer}, Niños: ${p.nino}, Niñas: ${p.nina}`;
     textValues.b51_num_1 = String(stats.total_personas);
     textValues.b51_obs_1 = resumenPersonas;
-    textValues.b51_num_5 = String(stats.total_personas);
-    textValues.b51_obs_5 = resumenPersonas;
+  }
+  const sanNum = parseNum(bloque5.sanitaria_num);
+  const papNum = parseNum(bloque5.pap_num);
+  const vulNum = parseNum(bloque5.vulnerabilidad_num);
+  if (bloque5.sanitaria_num) textValues.b51_num_2 = String(bloque5.sanitaria_num);
+  if (bloque5.sanitaria_obs) textValues.b51_obs_2 = bloque5.sanitaria_obs;
+  if (bloque5.pap_num) textValues.b51_num_3 = String(bloque5.pap_num);
+  if (bloque5.pap_obs) textValues.b51_obs_3 = bloque5.pap_obs;
+  if (bloque5.vulnerabilidad_num) textValues.b51_num_4 = String(bloque5.vulnerabilidad_num);
+  if (bloque5.vulnerabilidad_obs) textValues.b51_obs_4 = bloque5.vulnerabilidad_obs;
+
+  const totalSinDoble = Math.max(stats.total_personas || 0, sanNum, papNum, vulNum);
+  if (totalSinDoble > 0) {
+    textValues.b51_num_5 = String(totalSinDoble);
+    textValues.b51_obs_5 = stats.total_personas > 0 ? resumenPersonas : '';
   }
 
-  // Bloque 5.2: Menores
+  // 5.2 Vulnerabilidad (fila 2 Menores automática del reparto)
+  if (bloque5.mayores_num) textValues.b52_num_1 = String(bloque5.mayores_num);
+  if (bloque5.mayores_obs) textValues.b52_obs_1 = bloque5.mayores_obs;
   textValues.b52_num_2 = String(totalMenores);
   if (totalMenores > 0) {
     textValues.b52_obs_2 = `Niños: ${p.nino}, Niñas: ${p.nina}`;
   }
+  if (bloque5.pmr_num) textValues.b52_num_3 = String(bloque5.pmr_num);
+  if (bloque5.pmr_obs) textValues.b52_obs_3 = bloque5.pmr_obs;
+  if (bloque5.otras_vul_num) textValues.b52_num_4 = String(bloque5.otras_vul_num);
+  if (bloque5.otras_vul_obs) textValues.b52_obs_4 = bloque5.otras_vul_obs;
 
-  // Bloque 6: Material empleado y costes
+  // ── BLOQUE 6: Material empleado (calculado automáticamente del reparto + otros opcionales) ──
   const matKeys = ['manta', 'manta_sirius', 'agua', 'barrita', 'toallitas'];
   let subtotalMaterial = 0;
   for (const key of matKeys) {
@@ -210,10 +338,89 @@ export async function generateInterventionPdf({ intervention, distributions, blo
     textValues[`b6_qty_${key}`] = String(qty);
     textValues[`b6_cost_${key}`] = formatEuro(cost);
   }
+  ['otros1', 'otros2'].forEach((okey, idx) => {
+    const row = bloque6Otros[idx] || {};
+    const qty = row.qty ? String(row.qty) : '';
+    const costNum = parseNum(row.cost);
+    if (qty) textValues[`b6_qty_${okey}`] = qty;
+    if (costNum > 0) {
+      subtotalMaterial += costNum;
+      textValues[`b6_cost_${okey}`] = formatEuro(costNum);
+    }
+  });
   textValues.b6_subtotal = formatEuro(subtotalMaterial);
-  textValues.b74_row_1 = formatEuro(subtotalMaterial);
 
-  // Crear todos los 196 campos AcroForm interactivos (editables) en sus posiciones exactas
+  // ── BLOQUE 7.1: Vehículos (Km totales, importe 0,26 €/km y subtotal (b) automáticos) ──
+  let subtotalDespl = 0;
+  const vehiculos = Array.isArray(bloque7.vehiculos) ? bloque7.vehiculos : [];
+  vehiculos.slice(0, 4).forEach((v, idx) => {
+    const r = idx + 1;
+    const kmIda = parseNum(v.km_ida);
+    const kmVuelta = parseNum(v.km_vuelta);
+    const kmTot = kmIda + kmVuelta;
+    const imp = kmTot * KM_RATE;
+    if (v.vehiculo) textValues[`b71_r${r}_c0`] = v.vehiculo;
+    if (kmIda > 0) textValues[`b71_r${r}_c1`] = formatKm(kmIda);
+    if (kmVuelta > 0) textValues[`b71_r${r}_c2`] = formatKm(kmVuelta);
+    if (kmTot > 0) {
+      subtotalDespl += imp;
+      textValues[`b71_r${r}_c3`] = formatKm(kmTot);
+      textValues[`b71_r${r}_c4`] = formatEuro(imp);
+    }
+  });
+  textValues.b71_subtotal = formatEuro(subtotalDespl);
+
+  // ── BLOQUE 7.2: Dietas (subtotal (c) automático) ──
+  let subtotalDietas = 0;
+  const dietas = Array.isArray(bloque7.dietas) ? bloque7.dietas : [];
+  dietas.slice(0, 6).forEach((d, idx) => {
+    const r = idx + 1;
+    const imp = parseNum(d.importe);
+    if (d.persona) textValues[`b72_r${r}_c0`] = d.persona;
+    if (d.concepto) textValues[`b72_r${r}_c1`] = d.concepto;
+    if (d.unidades) textValues[`b72_r${r}_c2`] = String(d.unidades);
+    if (imp > 0) {
+      subtotalDietas += imp;
+      textValues[`b72_r${r}_c3`] = formatEuro(imp);
+    }
+  });
+  textValues.b72_subtotal = formatEuro(subtotalDietas);
+
+  // ── BLOQUE 7.3: Otros gastos (subtotal (d) automático) ──
+  let subtotalOtros = 0;
+  const otrosGastos = Array.isArray(bloque7.otros_gastos) ? bloque7.otros_gastos : [];
+  otrosGastos.slice(0, 4).forEach((g, idx) => {
+    const r = idx + 1;
+    const imp = parseNum(g.importe);
+    if (g.concepto) textValues[`b73_r${r}_c0`] = g.concepto;
+    if (imp > 0) {
+      subtotalOtros += imp;
+      textValues[`b73_r${r}_c1`] = formatEuro(imp);
+    }
+    if (g.justificacion) textValues[`b73_r${r}_c2`] = g.justificacion;
+  });
+  textValues.b73_subtotal = formatEuro(subtotalOtros);
+
+  // ── BLOQUE 7.4: Cuadro resumen (100% automático) ──
+  const totalCostes = subtotalMaterial + subtotalDespl + subtotalDietas + subtotalOtros;
+  textValues.b74_row_1 = formatEuro(subtotalMaterial);
+  textValues.b74_row_2 = formatEuro(subtotalDespl);
+  textValues.b74_row_3 = formatEuro(subtotalDietas);
+  textValues.b74_row_4 = formatEuro(subtotalOtros);
+  textValues.b74_row_5 = formatEuro(totalCostes);
+
+  // ── BLOQUE 8: Incidencias, valoración, lecciones, coordinación ──
+  textValues.b8_1 = bloque8.incidencias || '';
+  textValues.b8_2 = bloque8.valoracion || '';
+  textValues.b8_3 = bloque8.lecciones || '';
+  textValues.b8_4 = bloque8.coordinacion || '';
+
+  // ── BLOQUE 9: Documentación adjunta ──
+  for (const docItem of BLOQUE9_DOCS) {
+    checkboxValues[`b9_chk_${docItem.idx}`] = Boolean(bloque9[docItem.idx]);
+  }
+
+  // Crear los 196 campos AcroForm interactivos (editables)
   const fieldBg = rgb(0.985, 0.992, 1.0);
   const chkBg = rgb(1.0, 1.0, 1.0);
   const chkBorder = rgb(0.45, 0.49, 0.56);
@@ -260,7 +467,6 @@ export async function generateInterventionPdf({ intervention, distributions, blo
     }
   }
 
-  // Generar apariencias visuales manteniendo TODOS los campos 100% editables (NO flatten)
   form.updateFieldAppearances(font);
 
   const outBytes = await pdfDoc.save();
@@ -273,7 +479,6 @@ export async function generateInterventionPdf({ intervention, distributions, blo
   const file = new File([blob], filename, { type: 'application/pdf' });
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
 
-  // Solo en móvil (iPhone / Android), abrir el menú nativo Compartir (WhatsApp, Correo, Archivos...)
   if (isMobile && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     const shareData = {
       files: [file],
@@ -297,12 +502,10 @@ export async function generateInterventionPdf({ intervention, distributions, blo
         if (err && err.name === 'AbortError') {
           return { filename, shared: false, cancelled: true };
         }
-        // Si falla compartir (p. ej. NotAllowedError), continuar con descarga directa
       }
     }
   }
 
-  // En ordenador (o respaldo si no se pudo abrir Compartir): descarga directa del PDF editable
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

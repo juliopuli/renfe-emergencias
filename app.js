@@ -1,6 +1,14 @@
-import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.4.0';
-import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.4.0';
-import { BLOQUE1_FIELDS, BLOQUE42_ITEMS, buildDefaultBloque42, generateInterventionPdf } from './report.js?v=1.4.0';
+import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.5.0';
+import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.5.0';
+import {
+  BLOQUE1_FIELDS,
+  BLOQUE3_HITOS,
+  BLOQUE42_ITEMS,
+  BLOQUE9_DOCS,
+  buildDefaultBloque42,
+  extractUniqueOperators,
+  generateInterventionPdf,
+} from './report.js?v=1.5.0';
 
 // ==================== STORAGE KEYS ====================
 const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';
@@ -156,23 +164,25 @@ const detailModalBody = document.getElementById('detail-modal-body');
 let activeDetailId = null;
 let detailPollTimer = null;
 
-const closeReportModal = document.getElementById('close-report-modal');
-const closeModalBadge = document.getElementById('close-modal-badge');
-const closeModalTitle = document.getElementById('close-modal-title');
-const closeReportForm = document.getElementById('close-report-form');
-const bloque1FieldsGrid = document.getElementById('bloque1-fields-grid');
-const closeReportError = document.getElementById('close-report-error');
-const btnSubmitCloseReport = document.getElementById('btn-submit-close-report');
+const closeChoiceModal = document.getElementById('close-choice-modal');
+const closeChoiceBadge = document.getElementById('close-choice-badge');
+const closeChoiceError = document.getElementById('close-choice-error');
+const btnCloseWithReport = document.getElementById('btn-close-with-report');
+const btnCloseWithoutReport = document.getElementById('btn-close-without-report');
 
-const bloque42Modal = document.getElementById('bloque42-modal');
-const b42ModalBadge = document.getElementById('b42-modal-badge');
-const b42ModalTitle = document.getElementById('b42-modal-title');
-const bloque42Form = document.getElementById('bloque42-form');
-const bloque42List = document.getElementById('bloque42-list');
-const b42Error = document.getElementById('b42-error');
-const btnSubmitB42 = document.getElementById('btn-submit-b42');
+const reportWizardModal = document.getElementById('report-wizard-modal');
+const wizardBadge = document.getElementById('wizard-badge');
+const wizardTitle = document.getElementById('wizard-title');
+const wizardSubtitle = document.getElementById('wizard-subtitle');
+const wizardProgressFill = document.getElementById('wizard-progress-fill');
+const reportWizardForm = document.getElementById('report-wizard-form');
+const wizardStepBody = document.getElementById('wizard-step-body');
+const wizardError = document.getElementById('wizard-error');
+const btnWizardPrev = document.getElementById('btn-wizard-prev');
+const btnWizardNext = document.getElementById('btn-wizard-next');
 
-let activeCloseContext = null; // { intervention, mode: 'close' | 'report', bloque1 }
+let pendingCloseChoiceIntv = null;
+let wizardState = null; // { intervention, distributions, shouldClose, step: 1..7, data: {...} }
 
 const invalidPinModal = document.getElementById('invalid-pin-modal');
 const invalidPinBadge = document.getElementById('invalid-pin-badge');
@@ -1575,9 +1585,20 @@ function renderInterventionsList() {
             <button type="button" class="btn-secondary" data-action="edit-stats" data-id="${intv.id}">
               📊 Editar totales
             </button>
-            <button type="button" class="btn-secondary" data-action="report" data-id="${intv.id}">
-              📄 Informe PDF
-            </button>
+            ${intv.report_data?.locked ? `
+              <button type="button" class="btn-secondary" data-action="download-locked-report" data-id="${intv.id}">
+                📄 Descargar informe PDF
+              </button>
+              ${(state.adminUser?.role === 'admin' || state.adminUser?.role === 'superadmin') ? `
+                <button type="button" class="btn-secondary" data-action="unlock-report" data-id="${intv.id}">
+                  🔓 Permitir nuevo informe
+                </button>
+              ` : ''}
+            ` : `
+              <button type="button" class="btn-secondary" data-action="report" data-id="${intv.id}">
+                📝 Generar informe PDF
+              </button>
+            `}
           ` : ''}
           <button type="button" class="btn-secondary" data-action="toggle-status" data-id="${intv.id}" data-next="${isClosed ? 'active' : 'closed'}">
             ${isClosed ? 'Reabrir intervención' : 'Cerrar intervención'}
@@ -1900,206 +1921,595 @@ async function handleEditStatsSubmit(e) {
   }
 }
 
-function openCloseReportModal(intervention, mode = 'close') {
-  activeCloseContext = { intervention, mode, bloque1: null };
-  closeReportError.classList.add('hidden');
+// ==================== CLOSE CHOICE & 7-STEP REPORT WIZARD (BLOQUES 1-9) ====================
+const WIZARD_TOTAL_STEPS = 7;
 
-  const cloudB1 = intervention.report_data && intervention.report_data.bloque1
-    ? intervention.report_data.bloque1
-    : null;
-  const saved = cloudB1 || loadJson(`renfe_bloque1_${intervention.id}`, null) || {};
-  const hasSaved = Boolean(cloudB1 || Object.keys(saved).length > 0);
+function openCloseChoiceModal(intervention) {
+  pendingCloseChoiceIntv = intervention;
+  closeChoiceError.classList.add('hidden');
+  closeChoiceBadge.textContent = `PIN ${intervention.pin} · ${intervention.title}`;
+  closeChoiceModal.classList.remove('hidden');
+}
+
+async function closeInterventionWithoutReport() {
+  if (!pendingCloseChoiceIntv) return;
+  const intv = pendingCloseChoiceIntv;
+  closeChoiceError.classList.add('hidden');
+  btnCloseWithoutReport.disabled = true;
+  btnCloseWithReport.disabled = true;
+
+  try {
+    const res = await callRpc('admin_set_intervention_status', {
+      p_admin_pin: state.adminPin,
+      p_id: intv.id,
+      p_status: 'closed',
+    }, 6000);
+    if (!res.ok) {
+      closeChoiceError.textContent = res.error || 'No se pudo cerrar la intervención';
+      closeChoiceError.classList.remove('hidden');
+      return;
+    }
+    closeChoiceModal.classList.add('hidden');
+    pendingCloseChoiceIntv = null;
+    showToast('✓ Intervención cerrada sin informe', 'success', 2800);
+    await loadAdminInterventions();
+  } catch {
+    closeChoiceError.textContent = 'Error de conexión con la nube';
+    closeChoiceError.classList.remove('hidden');
+  } finally {
+    btnCloseWithoutReport.disabled = false;
+    btnCloseWithReport.disabled = false;
+  }
+}
+
+async function downloadLockedReportPdf(intv) {
+  showToast('Generando PDF oficial...', 'default', 1800);
+  try {
+    const detailRes = await callRpc('admin_get_intervention_detail', {
+      p_admin_pin: state.adminPin,
+      p_id: intv.id,
+    }, 8000);
+    if (!detailRes.ok) {
+      showToast(detailRes.error || 'Error al cargar datos del informe', 'error');
+      return;
+    }
+    const result = await generateInterventionPdf({
+      intervention: detailRes.intervention,
+      distributions: detailRes.distributions || [],
+      reportData: detailRes.intervention.report_data || {},
+    });
+    if (result.shared) {
+      showToast(`✓ PDF compartido: ${result.filename}`, 'success', 3200);
+    } else if (!result.cancelled) {
+      showToast(`✓ PDF descargado: ${result.filename}`, 'success', 3200);
+    }
+  } catch (err) {
+    showToast(err.message || 'Error al generar el PDF', 'error', 3200);
+  }
+}
+
+async function unlockReportForIntervention(intv) {
+  if (!window.confirm(`¿Activar la opción de generar un nuevo informe para "${intv.title}"? Los Gestores podrán volver a cumplimentarlo.`)) {
+    return;
+  }
+  try {
+    const nextReportData = { ...(intv.report_data || {}), locked: false };
+    const res = await callRpc('admin_set_intervention_status', {
+      p_admin_pin: state.adminPin,
+      p_id: intv.id,
+      p_status: 'closed',
+      p_report_data: nextReportData,
+    }, 6000);
+    if (!res.ok) {
+      showToast(res.error || 'No se pudo desbloquear el informe', 'error');
+      return;
+    }
+    showToast('🔓 Activada la generación de un nuevo informe', 'success', 3000);
+    await loadAdminInterventions();
+  } catch {
+    showToast('Error de conexión con la nube', 'error');
+  }
+}
+
+async function openReportWizard(intervention, shouldClose = false) {
+  showToast('Cargando datos del informe...', 'default', 1400);
+  let detailIntv = intervention;
+  let distributions = [];
+  try {
+    const detailRes = await callRpc('admin_get_intervention_detail', {
+      p_admin_pin: state.adminPin,
+      p_id: intervention.id,
+    }, 8000);
+    if (detailRes.ok) {
+      detailIntv = detailRes.intervention;
+      distributions = detailRes.distributions || [];
+    }
+  } catch {
+    // Continuar con los datos en memoria si falla el detalle
+  }
+
+  const saved = detailIntv.report_data || {};
   const todayIso = new Date().toISOString().slice(0, 10);
   const nowHm = new Date().toTimeString().slice(0, 5);
+  const hasB1 = Boolean(saved.bloque1 && Object.keys(saved.bloque1).length > 0);
 
-  const defaults = {
-    ubicacion: intervention.location || intervention.title || '',
-    fecha: hasSaved ? (saved.fecha ?? '') : todayIso,
-    hora_desactivacion: hasSaved ? (saved.hora_desactivacion ?? '') : (mode === 'close' ? nowHm : ''),
-    ...saved,
+  const b1 = {
+    ubicacion: detailIntv.location || detailIntv.title || '',
+    fecha: hasB1 ? (saved.bloque1.fecha ?? '') : todayIso,
+    hora_desactivacion: hasB1 ? (saved.bloque1.hora_desactivacion ?? '') : (shouldClose ? nowHm : ''),
+    ...(saved.bloque1 || {}),
   };
-  if (!defaults.ubicacion) {
-    defaults.ubicacion = intervention.location || intervention.title || '';
-  }
+  if (!b1.ubicacion) b1.ubicacion = detailIntv.location || detailIntv.title || '';
 
-  closeModalBadge.textContent = `PIN ${intervention.pin} · Paso 1 de 2 (Bloque 1)`;
-  closeModalTitle.textContent = mode === 'close'
-    ? 'Cerrar intervención — Bloque 1'
-    : 'Informe PDF editable — Bloque 1';
-  btnSubmitCloseReport.textContent = 'Guardar y continuar al Bloque 4.2 →';
-
-  bloque1FieldsGrid.innerHTML = BLOQUE1_FIELDS.map((f) => {
-    const val = defaults[f.key] ?? '';
-    const type = f.type || 'text';
-    return `
-      <div class="field ${f.key === 'ubicacion' || f.key === 'enlace_renfe' ? 'field-full' : ''}">
-        <label for="b1-${f.key}">${escapeHtml(f.label)}</label>
-        <input
-          id="b1-${f.key}"
-          name="${f.key}"
-          type="${type}"
-          value="${escapeHtml(val)}"
-          placeholder="${escapeHtml(f.placeholder || '')}"
-        />
-      </div>
-    `;
-  }).join('');
-
-  closeReportModal.classList.remove('hidden');
-}
-
-function handleCloseReportSubmit(e) {
-  e.preventDefault();
-  if (!activeCloseContext) return;
-
-  const { intervention } = activeCloseContext;
-  const formData = new FormData(closeReportForm);
-  const bloque1 = {};
-  for (const f of BLOQUE1_FIELDS) {
-    bloque1[f.key] = String(formData.get(f.key) || '').trim();
-  }
-
-  saveJson(`renfe_bloque1_${intervention.id}`, bloque1);
-  activeCloseContext.bloque1 = bloque1;
-
-  closeReportModal.classList.add('hidden');
-  openBloque42Modal();
-}
-
-function openBloque42Modal() {
-  if (!activeCloseContext) return;
-  const { intervention, mode } = activeCloseContext;
-  b42Error.classList.add('hidden');
-
-  const autoDefaults = buildDefaultBloque42(intervention.stats);
-  const cloudB42 = intervention.report_data && intervention.report_data.bloque42
-    ? intervention.report_data.bloque42
-    : null;
-  const savedB42 = cloudB42 || loadJson(`renfe_bloque42_${intervention.id}`, null);
-
-  // Combinar: si ya se guardó antes, respetarlo; pero si hay datos nuevos detectados automáticamente y estaba vacío, pre-marcarlo
-  const merged = {};
-  for (const item of BLOQUE42_ITEMS) {
-    const auto = autoDefaults[item.key] || { checked: false, obs: '' };
-    const prev = savedB42?.[item.key];
-    if (prev) {
-      merged[item.key] = {
-        checked: Boolean(prev.checked || auto.checked),
-        obs: prev.obs || auto.obs || '',
-      };
-    } else {
-      merged[item.key] = auto;
+  // Bloque 2: combinar nombres de operadores reales con los guardados
+  const opNames = extractUniqueOperators(distributions);
+  let b2 = Array.isArray(saved.bloque2) && saved.bloque2.length > 0
+    ? saved.bloque2.map((m) => ({ ...m }))
+    : opNames.map((n) => ({ nombre: n, perfil: '', vinculacion: '', formacion: '' }));
+  const existingLower = new Set(b2.map((m) => (m.nombre || '').toLowerCase()));
+  for (const op of opNames) {
+    if (!existingLower.has(op.toLowerCase()) && b2.length < 9) {
+      b2.push({ nombre: op, perfil: '', vinculacion: '', formacion: '' });
     }
   }
-
-  b42ModalBadge.textContent = `PIN ${intervention.pin} · Paso 2 de 2 (Bloque 4.2)`;
-  b42ModalTitle.textContent = 'Actuaciones realizadas (Bloque 4.2)';
-  btnSubmitB42.textContent = mode === 'close'
-    ? 'Cerrar intervención y compartir PDF editable'
-    : 'Compartir / descargar PDF editable';
-
-  bloque42List.innerHTML = BLOQUE42_ITEMS.map((item) => {
-    const entry = merged[item.key];
-    return `
-      <div class="b42-row ${entry.checked ? 'checked' : ''}" data-b42-row="${item.key}">
-        <label class="b42-check-label" for="b42-chk-${item.key}">
-          <input id="b42-chk-${item.key}" name="chk_${item.key}" type="checkbox" ${entry.checked ? 'checked' : ''} />
-          <span>${escapeHtml(item.label)}</span>
-        </label>
-        <input
-          class="b42-obs-input"
-          id="b42-obs-${item.key}"
-          name="obs_${item.key}"
-          type="text"
-          value="${escapeHtml(entry.obs)}"
-          placeholder="Observaciones (opcional)..."
-        />
-      </div>
-    `;
-  }).join('');
-
-  bloque42Modal.classList.remove('hidden');
-}
-
-async function handleBloque42Submit(e) {
-  e.preventDefault();
-  if (!activeCloseContext) return;
-
-  b42Error.classList.add('hidden');
-  btnSubmitB42.disabled = true;
-  const origLabel = btnSubmitB42.textContent;
-  btnSubmitB42.textContent = 'Generando PDF editable...';
-
-  const { intervention, mode, bloque1 } = activeCloseContext;
-  const formData = new FormData(bloque42Form);
-  const bloque42 = {};
-  for (const item of BLOQUE42_ITEMS) {
-    bloque42[item.key] = {
-      checked: formData.get(`chk_${item.key}`) === 'on',
-      obs: String(formData.get(`obs_${item.key}`) || '').trim(),
-    };
+  while (b2.length < Math.min(9, Math.max(opNames.length + 1, 3))) {
+    b2.push({ nombre: '', perfil: '', vinculacion: '', formacion: '' });
   }
 
-  saveJson(`renfe_bloque42_${intervention.id}`, bloque42);
-  const reportPayload = {
-    bloque1: bloque1 || {},
-    bloque42,
+  // Bloque 4.2 combinado con datos automáticos
+  const autoB42 = buildDefaultBloque42(detailIntv.stats);
+  const b42 = {};
+  for (const item of BLOQUE42_ITEMS) {
+    const auto = autoB42[item.key] || { checked: false, obs: '' };
+    const prev = saved.bloque42?.[item.key];
+    b42[item.key] = prev
+      ? { checked: Boolean(prev.checked || auto.checked), obs: prev.obs || auto.obs || '' }
+      : auto;
+  }
+
+  // Bloque 6 otros (2 filas) y Bloque 7
+  const b6Otros = Array.isArray(saved.bloque6_otros) ? saved.bloque6_otros.slice(0, 2) : [];
+  while (b6Otros.length < 2) b6Otros.push({ qty: '', cost: '' });
+
+  const b7Veh = Array.isArray(saved.bloque7?.vehiculos) ? saved.bloque7.vehiculos.slice(0, 4) : [];
+  while (b7Veh.length < 4) b7Veh.push({ vehiculo: '', km_ida: '', km_vuelta: '' });
+
+  const b7Diet = Array.isArray(saved.bloque7?.dietas) ? saved.bloque7.dietas.slice(0, 6) : [];
+  while (b7Diet.length < 3) b7Diet.push({ persona: '', concepto: '', unidades: '', importe: '' });
+
+  const b7Otros = Array.isArray(saved.bloque7?.otros_gastos) ? saved.bloque7.otros_gastos.slice(0, 4) : [];
+  while (b7Otros.length < 2) b7Otros.push({ concepto: '', importe: '', justificacion: '' });
+
+  wizardState = {
+    intervention: detailIntv,
+    distributions,
+    shouldClose,
+    step: 1,
+    data: {
+      bloque1: b1,
+      bloque2: b2.slice(0, 9),
+      bloque3: { ...(saved.bloque3 || {}) },
+      bloque41: saved.bloque41 || '',
+      bloque42: b42,
+      bloque5: { ...(saved.bloque5 || {}) },
+      bloque6_otros: b6Otros,
+      bloque7: { vehiculos: b7Veh, dietas: b7Diet, otros_gastos: b7Otros },
+      bloque8: { ...(saved.bloque8 || {}) },
+      bloque9: { ...(saved.bloque9 || {}) },
+    },
+  };
+
+  renderWizardStep();
+  reportWizardModal.classList.remove('hidden');
+}
+
+function captureCurrentWizardStep() {
+  if (!wizardState) return;
+  const fd = new FormData(reportWizardForm);
+  const step = wizardState.step;
+  const d = wizardState.data;
+
+  if (step === 1) {
+    for (const f of BLOQUE1_FIELDS) {
+      d.bloque1[f.key] = String(fd.get(f.key) || '').trim();
+    }
+    // Pre-rellenar Bloque 3 hitos 2 y 9 si están vacíos
+    if (d.bloque1.hora_alerta && !d.bloque3[2]?.hora) {
+      d.bloque3[2] = { ...(d.bloque3[2] || {}), hora: d.bloque1.hora_alerta };
+    }
+    if (d.bloque1.hora_desactivacion && !d.bloque3[9]?.hora) {
+      d.bloque3[9] = { ...(d.bloque3[9] || {}), hora: d.bloque1.hora_desactivacion };
+    }
+  } else if (step === 2) {
+    d.bloque2 = d.bloque2.map((_, i) => ({
+      nombre: String(fd.get(`b2_n_${i}`) || '').trim(),
+      perfil: String(fd.get(`b2_p_${i}`) || '').trim(),
+      vinculacion: String(fd.get(`b2_v_${i}`) || '').trim(),
+      formacion: String(fd.get(`b2_f_${i}`) || '').trim(),
+    }));
+  } else if (step === 3) {
+    for (const h of BLOQUE3_HITOS) {
+      d.bloque3[h.idx] = {
+        hora: String(fd.get(`b3_h_${h.idx}`) || '').trim(),
+        obs: String(fd.get(`b3_o_${h.idx}`) || '').trim(),
+      };
+    }
+  } else if (step === 4) {
+    d.bloque41 = String(fd.get('b41_desc') || '').trim();
+    for (const item of BLOQUE42_ITEMS) {
+      d.bloque42[item.key] = {
+        checked: fd.get(`chk_${item.key}`) === 'on',
+        obs: String(fd.get(`obs_${item.key}`) || '').trim(),
+      };
+    }
+  } else if (step === 5) {
+    d.bloque5 = {
+      sanitaria_num: String(fd.get('b5_san_n') || '').trim(),
+      sanitaria_obs: String(fd.get('b5_san_o') || '').trim(),
+      pap_num: String(fd.get('b5_pap_n') || '').trim(),
+      pap_obs: String(fd.get('b5_pap_o') || '').trim(),
+      vulnerabilidad_num: String(fd.get('b5_vul_n') || '').trim(),
+      vulnerabilidad_obs: String(fd.get('b5_vul_o') || '').trim(),
+      mayores_num: String(fd.get('b5_may_n') || '').trim(),
+      mayores_obs: String(fd.get('b5_may_o') || '').trim(),
+      pmr_num: String(fd.get('b5_pmr_n') || '').trim(),
+      pmr_obs: String(fd.get('b5_pmr_o') || '').trim(),
+      otras_vul_num: String(fd.get('b5_otr_n') || '').trim(),
+      otras_vul_obs: String(fd.get('b5_otr_o') || '').trim(),
+    };
+  } else if (step === 6) {
+    d.bloque6_otros = [0, 1].map((i) => ({
+      qty: String(fd.get(`b6o_q_${i}`) || '').trim(),
+      cost: String(fd.get(`b6o_c_${i}`) || '').trim(),
+    }));
+    d.bloque7.vehiculos = d.bloque7.vehiculos.map((_, i) => ({
+      vehiculo: String(fd.get(`b71_v_${i}`) || '').trim(),
+      km_ida: String(fd.get(`b71_i_${i}`) || '').trim(),
+      km_vuelta: String(fd.get(`b71_vt_${i}`) || '').trim(),
+    }));
+    d.bloque7.dietas = d.bloque7.dietas.map((_, i) => ({
+      persona: String(fd.get(`b72_p_${i}`) || '').trim(),
+      concepto: String(fd.get(`b72_c_${i}`) || '').trim(),
+      unidades: String(fd.get(`b72_u_${i}`) || '').trim(),
+      importe: String(fd.get(`b72_i_${i}`) || '').trim(),
+    }));
+    d.bloque7.otros_gastos = d.bloque7.otros_gastos.map((_, i) => ({
+      concepto: String(fd.get(`b73_c_${i}`) || '').trim(),
+      importe: String(fd.get(`b73_i_${i}`) || '').trim(),
+      justificacion: String(fd.get(`b73_j_${i}`) || '').trim(),
+    }));
+  } else if (step === 7) {
+    d.bloque8 = {
+      incidencias: String(fd.get('b8_1') || '').trim(),
+      valoracion: String(fd.get('b8_2') || '').trim(),
+      lecciones: String(fd.get('b8_3') || '').trim(),
+      coordinacion: String(fd.get('b8_4') || '').trim(),
+    };
+    const b9 = {};
+    for (const docItem of BLOQUE9_DOCS) {
+      b9[docItem.idx] = fd.get(`b9_${docItem.idx}`) === 'on';
+    }
+    d.bloque9 = b9;
+  }
+}
+
+function renderWizardStep() {
+  if (!wizardState) return;
+  const { step, data, intervention, shouldClose } = wizardState;
+  const stats = intervention.stats || { total_personas: 0, personas: { hombre: 0, mujer: 0, nino: 0, nina: 0 }, productos: {} };
+
+  wizardError.classList.add('hidden');
+  wizardBadge.textContent = `PIN ${intervention.pin} · Paso ${step} de ${WIZARD_TOTAL_STEPS}`;
+  wizardProgressFill.style.width = `${Math.round((step / WIZARD_TOTAL_STEPS) * 100)}%`;
+  btnWizardPrev.classList.toggle('hidden', step === 1);
+  btnWizardNext.textContent = step === WIZARD_TOTAL_STEPS
+    ? (shouldClose ? 'Cerrar intervención y generar PDF editable' : 'Guardar y generar PDF editable')
+    : 'Siguiente →';
+
+  if (step === 1) {
+    wizardTitle.textContent = 'Bloque 1 — Identificación';
+    wizardSubtitle.textContent = 'Todos los campos son opcionales: si dejas alguno vacío aparecerá en blanco editable en el PDF.';
+    wizardStepBody.innerHTML = `
+      <div class="form-grid">
+        ${BLOQUE1_FIELDS.map((f) => `
+          <div class="field ${f.key === 'ubicacion' || f.key === 'enlace_renfe' ? 'field-full' : ''}">
+            <label for="b1-${f.key}">${escapeHtml(f.label)}</label>
+            <input id="b1-${f.key}" name="${f.key}" type="${f.type || 'text'}" value="${escapeHtml(data.bloque1[f.key] || '')}" placeholder="${escapeHtml(f.placeholder || '')}" />
+          </div>
+        `).join('')}
+      </div>
+    `;
+  } else if (step === 2) {
+    wizardTitle.textContent = 'Bloque 2 — Equipo movilizado';
+    wizardSubtitle.textContent = 'Los nombres de los operadores vienen prerrellenos. Completa perfil, vinculación y formación si procede.';
+    wizardStepBody.innerHTML = data.bloque2.map((m, i) => `
+      <div class="wizard-row-card">
+        <div class="wizard-row-title">Persona ${i + 1}</div>
+        <div class="wizard-mini-grid">
+          <input name="b2_n_${i}" type="text" value="${escapeHtml(m.nombre || '')}" placeholder="Nombre y apellidos" />
+          <input name="b2_p_${i}" type="text" value="${escapeHtml(m.perfil || '')}" placeholder="Perfil (Apoyo, Conductor, Jefe...)" />
+          <select name="b2_v_${i}">
+            <option value="" ${!m.vinculacion ? 'selected' : ''}>Vinculación (opcional)</option>
+            <option value="Voluntariado" ${m.vinculacion === 'Voluntariado' ? 'selected' : ''}>Voluntariado</option>
+            <option value="Laboral" ${m.vinculacion === 'Laboral' ? 'selected' : ''}>Laboral</option>
+          </select>
+          <input name="b2_f_${i}" type="text" value="${escapeHtml(m.formacion || '')}" placeholder="Formación seg. ferroviaria (Sí/No)" />
+        </div>
+      </div>
+    `).join('') + (data.bloque2.length < 9 ? '<button type="button" id="btn-add-b2-row" class="btn-secondary">+ Añadir otra persona</button>' : '');
+
+    const addBtn = document.getElementById('btn-add-b2-row');
+    if (addBtn) {
+      addBtn.addEventListener('click', () => {
+        captureCurrentWizardStep();
+        if (wizardState.data.bloque2.length < 9) {
+          wizardState.data.bloque2.push({ nombre: '', perfil: '', vinculacion: '', formacion: '' });
+          renderWizardStep();
+        }
+      });
+    }
+  } else if (step === 3) {
+    wizardTitle.textContent = 'Bloque 3 — Cronología';
+    wizardSubtitle.textContent = 'Introduce las horas disponibles. Los 4 tiempos de respuesta y duración total se calculan solos en el PDF.';
+    wizardStepBody.innerHTML = BLOQUE3_HITOS.map((h) => {
+      const row = data.bloque3[h.idx] || {};
+      return `
+        <div class="wizard-row-card">
+          <div class="wizard-row-title">${escapeHtml(h.label)}</div>
+          <div class="wizard-mini-grid">
+            <input name="b3_h_${h.idx}" type="time" value="${escapeHtml(row.hora || '')}" />
+            <input name="b3_o_${h.idx}" type="text" value="${escapeHtml(row.obs || '')}" placeholder="Observaciones (opcional)" />
+          </div>
+        </div>
+      `;
+    }).join('');
+  } else if (step === 4) {
+    wizardTitle.textContent = 'Bloque 4 — Situación y actuaciones';
+    wizardSubtitle.textContent = 'Describe la situación encontrada (4.1) y revisa las actuaciones ya marcadas automáticamente (4.2).';
+    wizardStepBody.innerHTML = `
+      <div class="field">
+        <label for="b41-desc">4.1. Descripción de la situación encontrada</label>
+        <textarea id="b41-desc" name="b41_desc" class="wizard-textarea" placeholder="Describe brevemente la situación encontrada...">${escapeHtml(data.bloque41 || '')}</textarea>
+      </div>
+      <div class="wizard-section-title">4.2. Actuaciones realizadas</div>
+      <div class="b42-list">
+        ${BLOQUE42_ITEMS.map((item) => {
+          const entry = data.bloque42[item.key] || { checked: false, obs: '' };
+          return `
+            <div class="b42-row ${entry.checked ? 'checked' : ''}">
+              <label class="b42-check-label" for="w-chk-${item.key}">
+                <input id="w-chk-${item.key}" name="chk_${item.key}" type="checkbox" ${entry.checked ? 'checked' : ''} />
+                <span>${escapeHtml(item.label)}</span>
+              </label>
+              <input class="b42-obs-input" name="obs_${item.key}" type="text" value="${escapeHtml(entry.obs || '')}" placeholder="Observaciones..." />
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } else if (step === 5) {
+    wizardTitle.textContent = 'Bloque 5 — Personas atendidas (adicional)';
+    wizardSubtitle.textContent = 'Atención general y Menores ya se rellenan automáticamente con los datos del reparto (sin repetir datos).';
+    const menores = (stats.personas?.nino || 0) + (stats.personas?.nina || 0);
+    const b5 = data.bloque5;
+    wizardStepBody.innerHTML = `
+      <div class="wizard-info-pill">
+        Automático del reparto: <strong>${stats.total_personas} personas</strong> (Hombres: ${stats.personas.hombre}, Mujeres: ${stats.personas.mujer}, Niños: ${stats.personas.nino}, Niñas: ${stats.personas.nina} · Menores: ${menores})
+      </div>
+      <div class="wizard-section-title">5.1. Otros tipos de atención (si hubo)</div>
+      <div class="wizard-row-card">
+        <div class="wizard-row-title">Atención sanitaria (primeros auxilios básicos)</div>
+        <div class="wizard-mini-grid">
+          <input name="b5_san_n" type="number" min="0" value="${escapeHtml(b5.sanitaria_num || '')}" placeholder="Nº personas" />
+          <input name="b5_san_o" type="text" value="${escapeHtml(b5.sanitaria_obs || '')}" placeholder="Observaciones" />
+        </div>
+      </div>
+      <div class="wizard-row-card">
+        <div class="wizard-row-title">Apoyo psicosocial / PAP</div>
+        <div class="wizard-mini-grid">
+          <input name="b5_pap_n" type="number" min="0" value="${escapeHtml(b5.pap_num || '')}" placeholder="Nº personas" />
+          <input name="b5_pap_o" type="text" value="${escapeHtml(b5.pap_obs || '')}" placeholder="Observaciones" />
+        </div>
+      </div>
+      <div class="wizard-row-card">
+        <div class="wizard-row-title">Detección y acompañamiento vulnerabilidad</div>
+        <div class="wizard-mini-grid">
+          <input name="b5_vul_n" type="number" min="0" value="${escapeHtml(b5.vulnerabilidad_num || '')}" placeholder="Nº personas" />
+          <input name="b5_vul_o" type="text" value="${escapeHtml(b5.vulnerabilidad_obs || '')}" placeholder="Observaciones" />
+        </div>
+      </div>
+      <div class="wizard-section-title">5.2. Colectivos vulnerables adicionales</div>
+      <div class="wizard-row-card">
+        <div class="wizard-row-title">Personas mayores</div>
+        <div class="wizard-mini-grid">
+          <input name="b5_may_n" type="number" min="0" value="${escapeHtml(b5.mayores_num || '')}" placeholder="Nº personas" />
+          <input name="b5_may_o" type="text" value="${escapeHtml(b5.mayores_obs || '')}" placeholder="Observaciones" />
+        </div>
+      </div>
+      <div class="wizard-row-card">
+        <div class="wizard-row-title">Personas con movilidad reducida (PMR)</div>
+        <div class="wizard-mini-grid">
+          <input name="b5_pmr_n" type="number" min="0" value="${escapeHtml(b5.pmr_num || '')}" placeholder="Nº personas" />
+          <input name="b5_pmr_o" type="text" value="${escapeHtml(b5.pmr_obs || '')}" placeholder="Observaciones" />
+        </div>
+      </div>
+      <div class="wizard-row-card">
+        <div class="wizard-row-title">Otras situaciones de vulnerabilidad</div>
+        <div class="wizard-mini-grid">
+          <input name="b5_otr_n" type="number" min="0" value="${escapeHtml(b5.otras_vul_num || '')}" placeholder="Nº personas" />
+          <input name="b5_otr_o" type="text" value="${escapeHtml(b5.otras_vul_obs || '')}" placeholder="Observaciones" />
+        </div>
+      </div>
+    `;
+  } else if (step === 6) {
+    wizardTitle.textContent = 'Bloques 6 y 7 — Costes variables';
+    wizardSubtitle.textContent = 'Mantas, agua, barritas, toallitas, km totales, importe (0,26 €/km), subtotales y resumen 7.4 se calculan automáticamente.';
+    const pr = stats.productos || {};
+    wizardStepBody.innerHTML = `
+      <div class="wizard-info-pill">
+        Bloque 6 automático: Mantas ${pr.manta || 0} · Mantas térmicas ${pr.manta_sirius || 0} · Agua ${pr.agua || 0} · Barritas ${pr.barrita || 0} · Toallitas ${pr.toallitas || 0}
+      </div>
+      <div class="wizard-section-title">6. Otros materiales (opcional)</div>
+      ${data.bloque6_otros.map((o, i) => `
+        <div class="wizard-row-card">
+          <div class="wizard-mini-grid">
+            <input name="b6o_q_${i}" type="text" value="${escapeHtml(o.qty || '')}" placeholder="Otros ${i + 1}: cantidad" />
+            <input name="b6o_c_${i}" type="number" step="0.01" min="0" value="${escapeHtml(o.cost || '')}" placeholder="Coste total (€)" />
+          </div>
+        </div>
+      `).join('')}
+
+      <div class="wizard-section-title">7.1. Desplazamiento de vehículos (km totales y 0,26 €/km automáticos)</div>
+      ${data.bloque7.vehiculos.map((v, i) => `
+        <div class="wizard-row-card">
+          <div class="wizard-mini-grid-3">
+            <input name="b71_v_${i}" type="text" value="${escapeHtml(v.vehiculo || '')}" placeholder="Vehículo / matrícula" />
+            <input name="b71_i_${i}" type="number" step="0.1" min="0" value="${escapeHtml(v.km_ida || '')}" placeholder="Km ida" />
+            <input name="b71_vt_${i}" type="number" step="0.1" min="0" value="${escapeHtml(v.km_vuelta || '')}" placeholder="Km vuelta" />
+          </div>
+        </div>
+      `).join('')}
+
+      <div class="wizard-section-title">7.2. Dietas y compensaciones</div>
+      ${data.bloque7.dietas.map((dt, i) => `
+        <div class="wizard-row-card">
+          <div class="wizard-mini-grid">
+            <input name="b72_p_${i}" type="text" value="${escapeHtml(dt.persona || '')}" placeholder="Persona(s)" />
+            <input name="b72_c_${i}" type="text" value="${escapeHtml(dt.concepto || '')}" placeholder="Concepto (Almuerzo, Cena...)" />
+            <input name="b72_u_${i}" type="number" min="0" value="${escapeHtml(dt.unidades || '')}" placeholder="Nº unidades" />
+            <input name="b72_i_${i}" type="number" step="0.01" min="0" value="${escapeHtml(dt.importe || '')}" placeholder="Importe total (€)" />
+          </div>
+        </div>
+      `).join('')}
+
+      <div class="wizard-section-title">7.3. Otros gastos justificados</div>
+      ${data.bloque7.otros_gastos.map((g, i) => `
+        <div class="wizard-row-card">
+          <div class="wizard-mini-grid-3">
+            <input name="b73_c_${i}" type="text" value="${escapeHtml(g.concepto || '')}" placeholder="Concepto" />
+            <input name="b73_i_${i}" type="number" step="0.01" min="0" value="${escapeHtml(g.importe || '')}" placeholder="Importe (€)" />
+            <input name="b73_j_${i}" type="text" value="${escapeHtml(g.justificacion || '')}" placeholder="Justificación / nº ticket" />
+          </div>
+        </div>
+      `).join('')}
+    `;
+  } else if (step === 7) {
+    wizardTitle.textContent = 'Bloques 8 y 9 — Incidencias y anexos';
+    wizardSubtitle.textContent = 'Último paso (el Bloque 10 de firmas queda editable en blanco en el PDF).';
+    const b8 = data.bloque8;
+    wizardStepBody.innerHTML = `
+      <div class="field">
+        <label for="b8-1">8.1. Incidencias relevantes durante la intervención</label>
+        <textarea id="b8-1" name="b8_1" class="wizard-textarea" placeholder="Problemas con vehículos, comunicaciones, ubicación, material...">${escapeHtml(b8.incidencias || '')}</textarea>
+      </div>
+      <div class="field">
+        <label for="b8-2">8.2. Valoración general de la intervención</label>
+        <textarea id="b8-2" name="b8_2" class="wizard-textarea" placeholder="Valoración general...">${escapeHtml(b8.valoracion || '')}</textarea>
+      </div>
+      <div class="field">
+        <label for="b8-3">8.3. Lecciones aprendidas y propuestas de mejora</label>
+        <textarea id="b8-3" name="b8_3" class="wizard-textarea" placeholder="Propuestas de mejora...">${escapeHtml(b8.lecciones || '')}</textarea>
+      </div>
+      <div class="field">
+        <label for="b8-4">8.4. Coordinación con Renfe Viajeros</label>
+        <textarea id="b8-4" name="b8_4" class="wizard-textarea" placeholder="Valoración de coordinación con Enlace Renfe y CECON...">${escapeHtml(b8.coordinacion || '')}</textarea>
+      </div>
+      <div class="wizard-section-title">Bloque 9 — Documentación adjunta al expediente</div>
+      <div class="b42-list">
+        ${BLOQUE9_DOCS.map((docItem) => {
+          const chk = Boolean(data.bloque9[docItem.idx]);
+          return `
+            <div class="b42-row ${chk ? 'checked' : ''}" style="grid-template-columns:1fr;">
+              <label class="b42-check-label" for="b9-${docItem.idx}">
+                <input id="b9-${docItem.idx}" name="b9_${docItem.idx}" type="checkbox" ${chk ? 'checked' : ''} />
+                <span>${escapeHtml(docItem.label)}</span>
+              </label>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  reportWizardForm.scrollTop = 0;
+}
+
+async function handleReportWizardSubmit(e) {
+  e.preventDefault();
+  if (!wizardState) return;
+
+  captureCurrentWizardStep();
+
+  if (wizardState.step < WIZARD_TOTAL_STEPS) {
+    wizardState.step += 1;
+    renderWizardStep();
+    return;
+  }
+
+  // Paso final: guardar report_data con locked: true, cerrar intervención y generar PDF editable
+  wizardError.classList.add('hidden');
+  btnWizardNext.disabled = true;
+  btnWizardPrev.disabled = true;
+  const origLabel = btnWizardNext.textContent;
+  btnWizardNext.textContent = 'Generando PDF editable...';
+
+  const { intervention, data } = wizardState;
+  const finalReportData = {
+    ...data,
+    locked: true,
+    generated_at: new Date().toISOString(),
   };
 
   try {
-    // 1. Guardar report_data en Supabase (y cerrar si estamos en modo cierre)
-    const statusToSet = mode === 'close' ? 'closed' : (intervention.status || 'closed');
-    const closeRes = await callRpc('admin_set_intervention_status', {
+    const saveRes = await callRpc('admin_set_intervention_status', {
       p_admin_pin: state.adminPin,
       p_id: intervention.id,
-      p_status: statusToSet,
-      p_report_data: reportPayload,
-    }, 6000);
-    if (!closeRes.ok) {
-      throw new Error(closeRes.error || 'No se pudo guardar el informe en la nube');
+      p_status: 'closed',
+      p_report_data: finalReportData,
+    }, 8000);
+
+    if (!saveRes.ok) {
+      throw new Error(saveRes.error || 'No se pudo guardar el informe en la nube');
     }
 
-    // 2. Obtener detalle completo y registros desde Supabase
     const detailRes = await callRpc('admin_get_intervention_detail', {
       p_admin_pin: state.adminPin,
       p_id: intervention.id,
     }, 8000);
 
-    if (!detailRes.ok) {
-      throw new Error(detailRes.error || 'No se pudieron obtener los datos de la intervención');
-    }
+    const freshIntv = detailRes.ok ? detailRes.intervention : intervention;
+    const freshDists = detailRes.ok ? (detailRes.distributions || []) : wizardState.distributions;
 
-    // 3. Generar y compartir (en móvil) o descargar (en PC) el PDF oficial editable
     const result = await generateInterventionPdf({
-      intervention: detailRes.intervention,
-      distributions: detailRes.distributions || [],
-      bloque1: bloque1 || {},
-      bloque42,
+      intervention: freshIntv,
+      distributions: freshDists,
+      reportData: finalReportData,
     });
 
-    bloque42Modal.classList.add('hidden');
-    activeCloseContext = null;
+    reportWizardModal.classList.add('hidden');
+    wizardState = null;
     if (result.shared) {
-      showToast(`✓ PDF compartido: ${result.filename}`, 'success', 3500);
+      showToast(`✓ Informe bloqueado y compartido: ${result.filename}`, 'success', 3600);
     } else if (result.cancelled) {
-      showToast('Intervención guardada (compartir cancelado). Puedes compartirlo desde «Mostrar cerradas».', 'default', 3800);
+      showToast('✓ Informe guardado y bloqueado. Puedes descargarlo en «Mostrar cerradas».', 'default', 3800);
     } else {
-      showToast(`✓ PDF descargado: ${result.filename}`, 'success', 3800);
+      showToast(`✓ Informe bloqueado y descargado: ${result.filename}`, 'success', 3800);
     }
     await loadAdminInterventions();
   } catch (err) {
-    b42Error.textContent = err.message || 'Error al cerrar o generar el PDF editable';
-    b42Error.classList.remove('hidden');
+    wizardError.textContent = err.message || 'Error al generar el informe PDF editable';
+    wizardError.classList.remove('hidden');
   } finally {
-    btnSubmitB42.disabled = false;
-    btnSubmitB42.textContent = origLabel;
+    btnWizardNext.disabled = false;
+    btnWizardPrev.disabled = false;
+    btnWizardNext.textContent = origLabel;
   }
 }
 
 async function toggleInterventionStatus(id, nextStatus) {
   const intv = state.adminInterventions.find((item) => item.id === id);
   if (nextStatus === 'closed' && intv) {
-    openCloseReportModal(intv, 'close');
+    openCloseChoiceModal(intv);
     return;
   }
   try {
@@ -2310,7 +2720,13 @@ function bindEvents() {
       if (intv) openEditStatsModal(intv);
     } else if (action === 'report') {
       const intv = state.adminInterventions.find((item) => item.id === Number(btn.dataset.id));
-      if (intv) openCloseReportModal(intv, 'report');
+      if (intv) openReportWizard(intv, false);
+    } else if (action === 'download-locked-report') {
+      const intv = state.adminInterventions.find((item) => item.id === Number(btn.dataset.id));
+      if (intv) downloadLockedReportPdf(intv);
+    } else if (action === 'unlock-report') {
+      const intv = state.adminInterventions.find((item) => item.id === Number(btn.dataset.id));
+      if (intv) unlockReportForIntervention(intv);
     } else if (action === 'toggle-status') {
       toggleInterventionStatus(Number(btn.dataset.id), btn.dataset.next);
     }
@@ -2336,26 +2752,34 @@ function bindEvents() {
     if (e.target === detailModal) closeInterventionDetail();
   });
 
-  closeReportForm.addEventListener('submit', handleCloseReportSubmit);
-  document.getElementById('btn-close-report-modal').addEventListener('click', () => {
-    closeReportModal.classList.add('hidden');
-    activeCloseContext = null;
+  btnCloseWithReport.addEventListener('click', () => {
+    const intv = pendingCloseChoiceIntv;
+    closeChoiceModal.classList.add('hidden');
+    pendingCloseChoiceIntv = null;
+    if (intv) openReportWizard(intv, true);
+  });
+  btnCloseWithoutReport.addEventListener('click', closeInterventionWithoutReport);
+  document.getElementById('btn-cancel-close-choice').addEventListener('click', () => {
+    closeChoiceModal.classList.add('hidden');
+    pendingCloseChoiceIntv = null;
   });
 
-  bloque42Form.addEventListener('submit', handleBloque42Submit);
-  bloque42List.addEventListener('change', (e) => {
+  reportWizardForm.addEventListener('submit', handleReportWizardSubmit);
+  wizardStepBody.addEventListener('change', (e) => {
     const chk = e.target.closest('input[type="checkbox"]');
     if (!chk) return;
     const row = chk.closest('.b42-row');
     if (row) row.classList.toggle('checked', chk.checked);
   });
-  document.getElementById('btn-back-to-b1').addEventListener('click', () => {
-    bloque42Modal.classList.add('hidden');
-    closeReportModal.classList.remove('hidden');
+  btnWizardPrev.addEventListener('click', () => {
+    if (!wizardState || wizardState.step <= 1) return;
+    captureCurrentWizardStep();
+    wizardState.step -= 1;
+    renderWizardStep();
   });
-  document.getElementById('btn-close-b42-modal').addEventListener('click', () => {
-    bloque42Modal.classList.add('hidden');
-    activeCloseContext = null;
+  document.getElementById('btn-cancel-wizard').addEventListener('click', () => {
+    reportWizardModal.classList.add('hidden');
+    wizardState = null;
   });
 
   document.getElementById('btn-close-invalid-pin').addEventListener('click', () => {

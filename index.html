@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png?v=10" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=10" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg?v=10" />
-  <link rel="stylesheet" href="./styles.css?v=1.4.0" />
+  <link rel="stylesheet" href="./styles.css?v=1.5.0" />
 </head>
 <body>
   <div id="app">
@@ -75,7 +75,7 @@
               Continuar al PIN →
             </button>
           </form>
-          <p id="app-version-tag" class="version-tag">v1.4.0</p>
+          <p id="app-version-tag" class="version-tag">v1.5.0</p>
         </main>
       </div>
     </section>
@@ -459,49 +459,54 @@
       </div>
     </div>
 
-    <!-- ==================== MODAL: CLOSE & BLOQUE 1 WORD REPORT ==================== -->
-    <div id="close-report-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="close-modal-title">
-      <div class="modal-sheet">
+    <!-- ==================== MODAL: CLOSE CHOICE (WITH OR WITHOUT REPORT) ==================== -->
+    <div id="close-choice-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="close-choice-title">
+      <div class="modal-sheet" style="max-width:440px;">
         <header class="modal-header">
           <div>
-            <span id="close-modal-badge" class="pin-mini-badge">Paso 1 de 2 · Bloque 1</span>
-            <h2 id="close-modal-title">Datos de identificación (Bloque 1)</h2>
+            <span id="close-choice-badge" class="pin-mini-badge">PIN ----</span>
+            <h2 id="close-choice-title">¿Quieres cerrar el informe?</h2>
           </div>
-          <button id="btn-close-report-modal" class="btn-ghost-sm" type="button">✕ Cancelar</button>
+          <button id="btn-cancel-close-choice" class="btn-ghost-sm" type="button">✕ Cancelar</button>
         </header>
-        <form id="close-report-form" class="modal-body">
-          <p style="margin:0;font-size:0.86rem;color:var(--text-muted);">
-            Completa los datos del <strong>Bloque 1</strong> (los campos que dejes vacíos aparecerán en blanco en el Word). Al pulsar Guardar pasarás al <strong>Bloque 4.2</strong>.
+        <div class="modal-body">
+          <p style="margin:0;font-size:0.9rem;color:var(--text-muted);">
+            Si eliges <strong>Sí</strong>, cumplimentarás los bloques del informe (Bloques 1 al 9) y se generará el PDF editable bloqueado. Si eliges <strong>No</strong>, solo se cerrará la intervención y podrás generar el informe más tarde.
           </p>
-          <div id="bloque1-fields-grid" class="form-grid"></div>
-          <div id="close-report-error" class="inline-error hidden" role="alert"></div>
-          <button id="btn-submit-close-report" type="submit" class="btn-primary btn-lg">
-            Guardar y continuar al Bloque 4.2 →
-          </button>
-        </form>
+          <div id="close-choice-error" class="inline-error hidden" role="alert"></div>
+          <div class="stack-md">
+            <button id="btn-close-with-report" type="button" class="btn-primary btn-lg">
+              📝 Sí, cumplimentar informe
+            </button>
+            <button id="btn-close-without-report" type="button" class="btn-secondary" style="padding:14px 18px;font-size:0.96rem;">
+              🔒 No, solo cerrar intervención
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
-    <!-- ==================== MODAL: BLOQUE 4.2 ACTUACIONES REALIZADAS ==================== -->
-    <div id="bloque42-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="b42-modal-title">
+    <!-- ==================== MODAL: 7-STEP REPORT WIZARD (BLOQUES 1-9) ==================== -->
+    <div id="report-wizard-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wizard-title">
       <div class="modal-sheet">
         <header class="modal-header">
           <div>
-            <span id="b42-modal-badge" class="pin-mini-badge">Paso 2 de 2 · Bloque 4.2</span>
-            <h2 id="b42-modal-title">Actuaciones realizadas (Bloque 4.2)</h2>
+            <span id="wizard-badge" class="pin-mini-badge">Paso 1 de 7</span>
+            <h2 id="wizard-title">Informe de Intervención</h2>
           </div>
-          <button id="btn-close-b42-modal" class="btn-ghost-sm" type="button">✕ Cancelar</button>
+          <button id="btn-cancel-wizard" class="btn-ghost-sm" type="button">✕ Cancelar</button>
         </header>
-        <form id="bloque42-form" class="modal-body">
-          <p style="margin:0;font-size:0.86rem;color:var(--text-muted);">
-            Ya vienen marcadas las prestaciones registradas automáticamente. Marca cualquier otra prestación realizada y añade observaciones a la derecha si procede.
-          </p>
-          <div id="bloque42-list" class="b42-list"></div>
-          <div id="b42-error" class="inline-error hidden" role="alert"></div>
+        <div class="wizard-progress-bar" aria-hidden="true">
+          <div id="wizard-progress-fill" class="wizard-progress-fill" style="width:14%;"></div>
+        </div>
+        <form id="report-wizard-form" class="modal-body">
+          <p id="wizard-subtitle" style="margin:0;font-size:0.84rem;color:var(--text-muted);"></p>
+          <div id="wizard-step-body" class="stack-md"></div>
+          <div id="wizard-error" class="inline-error hidden" role="alert"></div>
           <div class="b42-actions-row">
-            <button id="btn-back-to-b1" type="button" class="btn-secondary">← Volver al Bloque 1</button>
-            <button id="btn-submit-b42" type="submit" class="btn-primary btn-lg" style="flex:1;">
-              Cerrar intervención y compartir PDF editable
+            <button id="btn-wizard-prev" type="button" class="btn-secondary hidden">← Anterior</button>
+            <button id="btn-wizard-next" type="submit" class="btn-primary btn-lg" style="flex:1;">
+              Siguiente →
             </button>
           </div>
         </form>
@@ -664,7 +669,7 @@
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <script src="./vendor/pdf-lib.min.js?v=1.4.0"></script>
-  <script type="module" src="./app.js?v=1.4.0"></script>
+  <script src="./vendor/pdf-lib.min.js?v=1.5.0"></script>
+  <script type="module" src="./app.js?v=1.5.0"></script>
 </body>
 </html>
