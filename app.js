@@ -1,5 +1,5 @@
-import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.5.0';
-import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.5.0';
+import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.5.1';
+import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.5.1';
 import {
   BLOQUE1_FIELDS,
   BLOQUE3_HITOS,
@@ -8,7 +8,7 @@ import {
   buildDefaultBloque42,
   extractUniqueOperators,
   generateInterventionPdf,
-} from './report.js?v=1.5.0';
+} from './report.js?v=1.5.1';
 
 // ==================== STORAGE KEYS ====================
 const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';
@@ -2093,7 +2093,12 @@ async function openReportWizard(intervention, shouldClose = false) {
       bloque42: b42,
       bloque5: { ...(saved.bloque5 || {}) },
       bloque6_otros: b6Otros,
-      bloque7: { vehiculos: b7Veh, dietas: b7Diet, otros_gastos: b7Otros },
+      bloque7: {
+        km_mode: saved.bloque7?.km_mode === 'sum' ? 'sum' : 'diff',
+        vehiculos: b7Veh,
+        dietas: b7Diet,
+        otros_gastos: b7Otros,
+      },
       bloque8: { ...(saved.bloque8 || {}) },
       bloque9: { ...(saved.bloque9 || {}) },
     },
@@ -2162,6 +2167,7 @@ function captureCurrentWizardStep() {
       qty: String(fd.get(`b6o_q_${i}`) || '').trim(),
       cost: String(fd.get(`b6o_c_${i}`) || '').trim(),
     }));
+    d.bloque7.km_mode = String(fd.get('b71_km_mode') || 'diff') === 'sum' ? 'sum' : 'diff';
     d.bloque7.vehiculos = d.bloque7.vehiculos.map((_, i) => ({
       vehiculo: String(fd.get(`b71_v_${i}`) || '').trim(),
       km_ida: String(fd.get(`b71_i_${i}`) || '').trim(),
@@ -2360,13 +2366,21 @@ function renderWizardStep() {
       `).join('')}
 
       <div class="wizard-section-title">7.1. Desplazamiento de vehículos (km totales y 0,26 €/km automáticos)</div>
+      <div class="wizard-row-card">
+        <div class="wizard-row-title">Cómo calcular los kilómetros</div>
+        <select id="b71-km-mode" name="b71_km_mode" style="width:100%;padding:8px 10px;border:1.5px solid var(--border);border-radius:10px;font-size:0.86rem;background:#fff;">
+          <option value="diff" ${data.bloque7.km_mode !== 'sum' ? 'selected' : ''}>Por cuentakilómetros (Km vuelta − Km ida)</option>
+          <option value="sum" ${data.bloque7.km_mode === 'sum' ? 'selected' : ''}>Por trayectos (Km ida + Km vuelta)</option>
+        </select>
+      </div>
       ${data.bloque7.vehiculos.map((v, i) => `
         <div class="wizard-row-card">
           <div class="wizard-mini-grid-3">
             <input name="b71_v_${i}" type="text" value="${escapeHtml(v.vehiculo || '')}" placeholder="Vehículo / matrícula" />
-            <input name="b71_i_${i}" type="number" step="0.1" min="0" value="${escapeHtml(v.km_ida || '')}" placeholder="Km ida" />
-            <input name="b71_vt_${i}" type="number" step="0.1" min="0" value="${escapeHtml(v.km_vuelta || '')}" placeholder="Km vuelta" />
+            <input name="b71_i_${i}" data-km-row="${i}" type="number" step="0.1" min="0" value="${escapeHtml(v.km_ida || '')}" placeholder="Km ida (salida)" />
+            <input name="b71_vt_${i}" data-km-row="${i}" type="number" step="0.1" min="0" value="${escapeHtml(v.km_vuelta || '')}" placeholder="Km vuelta (llegada)" />
           </div>
+          <div id="b71-preview-${i}" style="font-size:0.78rem;color:var(--renfe-purple);font-weight:700;margin-top:5px;"></div>
         </div>
       `).join('')}
 
@@ -2393,6 +2407,35 @@ function renderWizardStep() {
         </div>
       `).join('')}
     `;
+
+    const updateKmPreviews = () => {
+      const modeEl = document.getElementById('b71-km-mode');
+      const mode = modeEl && modeEl.value === 'sum' ? 'sum' : 'diff';
+      data.bloque7.vehiculos.forEach((_, i) => {
+        const idaEl = wizardStepBody.querySelector(`input[name="b71_i_${i}"]`);
+        const vtaEl = wizardStepBody.querySelector(`input[name="b71_vt_${i}"]`);
+        const prevEl = document.getElementById(`b71-preview-${i}`);
+        if (!prevEl || !idaEl || !vtaEl) return;
+        const ida = Number(String(idaEl.value || '').replace(',', '.')) || 0;
+        const vta = Number(String(vtaEl.value || '').replace(',', '.')) || 0;
+        if (!ida && !vta) {
+          prevEl.textContent = '';
+          return;
+        }
+        const tot = mode === 'sum' ? (ida + vta) : (vta >= ida && vta > 0 ? (vta - ida) : 0);
+        const imp = (tot * 0.26).toFixed(2).replace('.', ',');
+        const totStr = Number.isInteger(tot) ? String(tot) : tot.toFixed(1).replace('.', ',');
+        prevEl.textContent = tot > 0
+          ? `→ Total calculado: ${totStr} km · ${imp} €`
+          : (mode === 'diff' && vta > 0 && vta < ida ? '⚠ Km vuelta debe ser mayor que Km ida' : '');
+      });
+    };
+    const modeSel = document.getElementById('b71-km-mode');
+    if (modeSel) modeSel.addEventListener('change', updateKmPreviews);
+    wizardStepBody.querySelectorAll('[data-km-row]').forEach((el) => {
+      el.addEventListener('input', updateKmPreviews);
+    });
+    updateKmPreviews();
   } else if (step === 7) {
     wizardTitle.textContent = 'Bloques 8 y 9 — Incidencias y anexos';
     wizardSubtitle.textContent = 'Último paso (el Bloque 10 de firmas queda editable en blanco en el PDF).';

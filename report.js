@@ -199,14 +199,51 @@ function sanitizeWinAnsi(str) {
     .replace(/[^\x20-\x7E\xA0-\xFF\u20AC\n]/g, '');
 }
 
+function computeFitFontSize(text, font, width, height, isMultiline) {
+  if (!text) return isMultiline ? 8.2 : 8.5;
+  const maxW = Math.max(20, width - 4);
+  const maxH = Math.max(10, height - 2);
+  const candidates = isMultiline ? [8.4, 7.8, 7.2, 6.6, 6.0] : [8.6, 8.0, 7.4, 6.8, 6.2, 5.8];
+
+  for (const sz of candidates) {
+    if (!isMultiline) {
+      if (font.widthOfTextAtSize(text, sz) <= maxW) return sz;
+    } else {
+      let totalLines = 0;
+      const paragraphs = text.split('\n');
+      for (const para of paragraphs) {
+        if (!para.trim()) {
+          totalLines += 1;
+          continue;
+        }
+        const words = para.split(/\s+/);
+        let cur = '';
+        let lines = 1;
+        for (const w of words) {
+          const test = cur ? `${cur} ${w}` : w;
+          if (font.widthOfTextAtSize(test, sz) <= maxW) {
+            cur = test;
+          } else {
+            if (cur) lines += 1;
+            cur = w;
+          }
+        }
+        totalLines += lines;
+      }
+      if (totalLines * (sz * 1.24) <= maxH) return sz;
+    }
+  }
+  return candidates[candidates.length - 1];
+}
+
 export async function generateInterventionPdf({ intervention, distributions, reportData = {} }) {
   if (typeof window.PDFLib === 'undefined') {
     throw new Error('No se pudo cargar la librería pdf-lib para generar el PDF editable.');
   }
 
   const [pdfRes, fieldsRes] = await Promise.all([
-    fetch('./plantilla_informe.pdf?v=1.5.0'),
-    fetch('./pdf_fields.json?v=1.5.0'),
+    fetch('./plantilla_informe.pdf?v=1.5.1'),
+    fetch('./pdf_fields.json?v=1.5.1'),
   ]);
 
   if (!pdfRes.ok || !fieldsRes.ok) {
@@ -218,9 +255,10 @@ export async function generateInterventionPdf({ intervention, distributions, rep
     fieldsRes.json(),
   ]);
 
-  const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
+  const { PDFDocument, PDFName, StandardFonts, rgb } = window.PDFLib;
   const pdfDoc = await PDFDocument.load(pdfBytes);
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   const pages = pdfDoc.getPages();
   const form = pdfDoc.getForm();
 
@@ -352,12 +390,15 @@ export async function generateInterventionPdf({ intervention, distributions, rep
 
   // ── BLOQUE 7.1: Vehículos (Km totales, importe 0,26 €/km y subtotal (b) automáticos) ──
   let subtotalDespl = 0;
+  const kmMode = bloque7.km_mode === 'sum' ? 'sum' : 'diff';
   const vehiculos = Array.isArray(bloque7.vehiculos) ? bloque7.vehiculos : [];
   vehiculos.slice(0, 4).forEach((v, idx) => {
     const r = idx + 1;
     const kmIda = parseNum(v.km_ida);
     const kmVuelta = parseNum(v.km_vuelta);
-    const kmTot = kmIda + kmVuelta;
+    const kmTot = kmMode === 'sum'
+      ? (kmIda + kmVuelta)
+      : (kmVuelta >= kmIda && kmVuelta > 0 ? (kmVuelta - kmIda) : 0);
     const imp = kmTot * KM_RATE;
     if (v.vehiculo) textValues[`b71_r${r}_c0`] = v.vehiculo;
     if (kmIda > 0) textValues[`b71_r${r}_c1`] = formatKm(kmIda);
@@ -420,11 +461,12 @@ export async function generateInterventionPdf({ intervention, distributions, rep
     checkboxValues[`b9_chk_${docItem.idx}`] = Boolean(bloque9[docItem.idx]);
   }
 
-  // Crear los 196 campos AcroForm interactivos (editables)
-  const fieldBg = rgb(0.985, 0.992, 1.0);
+  // Crear los 196 campos AcroForm interactivos (transparentes, sin tapar bordes ni fondos)
   const chkBg = rgb(1.0, 1.0, 1.0);
   const chkBorder = rgb(0.45, 0.49, 0.56);
   const textColor = rgb(0.07, 0.09, 0.15);
+  const whiteColor = rgb(1.0, 1.0, 1.0);
+  const boldFields = [];
 
   for (const f of fieldDefs) {
     const page = pages[f.page];
@@ -447,7 +489,8 @@ export async function generateInterventionPdf({ intervention, distributions, rep
       }
     } else {
       const tf = form.createTextField(f.name);
-      if (f.type === 'multiline') {
+      const isMulti = f.type === 'multiline';
+      if (isMulti) {
         tf.enableMultiline();
       }
       tf.addToPage(page, {
@@ -455,19 +498,35 @@ export async function generateInterventionPdf({ intervention, distributions, rep
         y: f.y,
         width: f.w,
         height: f.h,
-        backgroundColor: fieldBg,
         borderWidth: 0,
-        textColor,
+        textColor: f.invert ? whiteColor : textColor,
       });
-      tf.setFontSize(f.type === 'multiline' ? 8.5 : 8.8);
-      const val = textValues[f.name];
-      if (val !== undefined && val !== '') {
-        tf.setText(sanitizeWinAnsi(val));
+      // Hacer el campo 100% transparente (pdf-lib pone blanco por defecto en /MK /BG)
+      for (const widget of tf.acroField.getWidgets()) {
+        const mk = widget.dict.lookup(PDFName.of('MK'));
+        if (mk && typeof mk.delete === 'function') {
+          mk.delete(PDFName.of('BG'));
+          mk.delete(PDFName.of('BC'));
+        }
+      }
+      const rawVal = textValues[f.name];
+      const cleanVal = rawVal !== undefined && rawVal !== '' ? sanitizeWinAnsi(rawVal) : '';
+      const useFont = f.invert ? boldFont : font;
+      const fitSize = computeFitFontSize(cleanVal, useFont, f.w, f.h, isMulti);
+      tf.setFontSize(fitSize);
+      if (cleanVal) {
+        tf.setText(cleanVal);
+      }
+      if (f.invert) {
+        boldFields.push(tf);
       }
     }
   }
 
   form.updateFieldAppearances(font);
+  for (const btf of boldFields) {
+    btf.updateAppearances(boldFont);
+  }
 
   const outBytes = await pdfDoc.save();
   const blob = new Blob([outBytes], { type: 'application/pdf' });
