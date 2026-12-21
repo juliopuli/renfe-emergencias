@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png?v=10" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=10" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg?v=10" />
-  <link rel="stylesheet" href="./styles.css?v=1.6.0" />
+  <link rel="stylesheet" href="./styles.css?v=1.7.0" />
 </head>
 <body>
   <div id="app">
@@ -75,7 +75,7 @@
               Continuar al PIN →
             </button>
           </form>
-          <p id="app-version-tag" class="version-tag">v1.6.0</p>
+          <p id="app-version-tag" class="version-tag">v1.7.0</p>
         </main>
       </div>
     </section>
@@ -665,11 +665,39 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL: CONFIRM DELETE INTERVENTION (SUPERADMIN) ==================== -->
+    <div id="delete-int-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="delete-int-title">
+      <div class="modal-sheet" style="max-width:440px;">
+        <header class="modal-header">
+          <div>
+            <span id="delete-int-badge" class="pin-mini-badge" style="background:var(--danger);color:#fff;">PIN ----</span>
+            <h2 id="delete-int-title" style="color:var(--danger);">¿Eliminar intervención?</h2>
+          </div>
+          <button id="btn-close-delete-int-modal" class="btn-ghost-sm" type="button">✕ Cancelar</button>
+        </header>
+        <div class="modal-body" style="gap:12px;">
+          <p id="delete-int-summary" style="margin:0;font-weight:700;color:var(--text-main);font-size:0.98rem;"></p>
+          <div style="background:#FEF2F2;border:1.5px solid #FECACA;border-radius:12px;padding:12px 14px;color:#991B1B;font-size:0.9rem;line-height:1.45;">
+            <strong>⚠️ Atención:</strong> se eliminará permanentemente esta intervención y <strong>todo su contenido</strong> (todas las personas atendidas, los suministros entregados y los datos del informe). Esta acción no se puede deshacer.
+          </div>
+          <p id="delete-int-error" class="inline-error hidden"></p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button id="btn-cancel-delete-int" class="btn-secondary" type="button" style="flex:1;">
+              Cancelar
+            </button>
+            <button id="btn-confirm-delete-int" class="btn-primary" type="button" style="flex:1.4;background:var(--danger);">
+              🗑️ Sí, eliminar todo
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- ==================== TOAST NOTIFICATION ==================== -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <script src="./vendor/pdf-lib.min.js?v=1.6.0"></script>
-  <script type="module" src="./app.js?v=1.6.0"></script>
+  <script src="./vendor/pdf-lib.min.js?v=1.7.0"></script>
+  <script type="module" src="./app.js?v=1.7.0"></script>
 </body>
 </html>

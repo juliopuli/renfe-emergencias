@@ -753,7 +753,7 @@ def build_admin_manual(version):
         ],
         tip={
             'title': 'Diferencia entre Admin y SuperAdmin',
-            'body': 'Un Admin gestiona únicamente su provincia (intervenciones y gestores de esa provincia). El SuperAdmin tiene visibilidad de las 8 provincias de Andalucía y puede crear tanto Gestores como Admins y otros SuperAdmins.',
+            'body': 'Un Admin gestiona únicamente su provincia (intervenciones y gestores). El SuperAdmin ve las 8 provincias de Andalucía, puede crear Gestores, Admins y SuperAdmins, y es el único que puede eliminar intervenciones y todo su contenido (con confirmación previa).',
             'bg': PURPLE_LIGHT, 'border': PURPLE, 'color': PURPLE
         }
     )

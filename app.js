@@ -1,5 +1,5 @@
-import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.6.0';
-import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.6.0';
+import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.7.0';
+import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.7.0';
 import {
   BLOQUE1_FIELDS,
   BLOQUE3_HITOS,
@@ -8,7 +8,7 @@ import {
   buildDefaultBloque42,
   extractUniqueOperators,
   generateInterventionPdf,
-} from './report.js?v=1.6.0';
+} from './report.js?v=1.7.0';
 
 // ==================== STORAGE KEYS ====================
 const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';
@@ -183,6 +183,13 @@ const btnWizardNext = document.getElementById('btn-wizard-next');
 
 let pendingCloseChoiceIntv = null;
 let wizardState = null; // { intervention, distributions, shouldClose, step: 1..7, data: {...} }
+
+const deleteIntModal = document.getElementById('delete-int-modal');
+const deleteIntBadge = document.getElementById('delete-int-badge');
+const deleteIntSummary = document.getElementById('delete-int-summary');
+const deleteIntError = document.getElementById('delete-int-error');
+const btnConfirmDeleteInt = document.getElementById('btn-confirm-delete-int');
+let pendingDeleteIntv = null;
 
 const invalidPinModal = document.getElementById('invalid-pin-modal');
 const invalidPinBadge = document.getElementById('invalid-pin-badge');
@@ -1603,6 +1610,11 @@ function renderInterventionsList() {
           <button type="button" class="btn-secondary" data-action="toggle-status" data-id="${intv.id}" data-next="${isClosed ? 'active' : 'closed'}">
             ${isClosed ? 'Reabrir intervención' : 'Cerrar intervención'}
           </button>
+          ${state.adminUser?.role === 'superadmin' ? `
+            <button type="button" class="btn-secondary" data-action="delete-int" data-id="${intv.id}" style="color:var(--danger);border-color:#FECACA;">
+              🗑️ Eliminar
+            </button>
+          ` : ''}
         </div>
       </article>
     `;
@@ -1985,6 +1997,50 @@ async function downloadLockedReportPdf(intv) {
     }
   } catch (err) {
     showToast(err.message || 'Error al generar el PDF', 'error', 3200);
+  }
+}
+
+function openDeleteInterventionModal(intv) {
+  pendingDeleteIntv = intv;
+  deleteIntBadge.textContent = `PIN ${intv.pin}`;
+  const totalPers = intv.stats?.total_personas || 0;
+  deleteIntSummary.textContent = `"${intv.title}" (${totalPers} ${totalPers === 1 ? 'persona registrada' : 'personas registradas'})`;
+  deleteIntError.classList.add('hidden');
+  btnConfirmDeleteInt.disabled = false;
+  btnConfirmDeleteInt.textContent = '🗑️ Sí, eliminar todo';
+  deleteIntModal.classList.remove('hidden');
+}
+
+async function confirmDeleteIntervention() {
+  if (!pendingDeleteIntv) return;
+  const target = pendingDeleteIntv;
+  deleteIntError.classList.add('hidden');
+  btnConfirmDeleteInt.disabled = true;
+  btnConfirmDeleteInt.textContent = 'Eliminando...';
+
+  try {
+    const res = await callRpc('admin_delete_intervention', {
+      p_admin_pin: state.adminPin,
+      p_id: target.id,
+    }, 8000);
+
+    if (!res.ok) {
+      deleteIntError.textContent = res.error || 'No se pudo eliminar la intervención';
+      deleteIntError.classList.remove('hidden');
+      btnConfirmDeleteInt.disabled = false;
+      btnConfirmDeleteInt.textContent = '🗑️ Sí, eliminar todo';
+      return;
+    }
+
+    deleteIntModal.classList.add('hidden');
+    pendingDeleteIntv = null;
+    showToast(`🗑️ Intervención "${target.title}" y todo su contenido eliminados`, 'success', 3200);
+    await loadAdminInterventions();
+  } catch {
+    deleteIntError.textContent = 'Error de conexión con la nube';
+    deleteIntError.classList.remove('hidden');
+    btnConfirmDeleteInt.disabled = false;
+    btnConfirmDeleteInt.textContent = '🗑️ Sí, eliminar todo';
   }
 }
 
@@ -2772,6 +2828,9 @@ function bindEvents() {
       if (intv) unlockReportForIntervention(intv);
     } else if (action === 'toggle-status') {
       toggleInterventionStatus(Number(btn.dataset.id), btn.dataset.next);
+    } else if (action === 'delete-int') {
+      const intv = state.adminInterventions.find((item) => item.id === Number(btn.dataset.id));
+      if (intv) openDeleteInterventionModal(intv);
     }
   });
 
@@ -2805,6 +2864,14 @@ function bindEvents() {
   document.getElementById('btn-cancel-close-choice').addEventListener('click', () => {
     closeChoiceModal.classList.add('hidden');
     pendingCloseChoiceIntv = null;
+  });
+
+  btnConfirmDeleteInt.addEventListener('click', confirmDeleteIntervention);
+  ['btn-cancel-delete-int', 'btn-close-delete-int-modal'].forEach((id) => {
+    document.getElementById(id).addEventListener('click', () => {
+      deleteIntModal.classList.add('hidden');
+      pendingDeleteIntv = null;
+    });
   });
 
   reportWizardForm.addEventListener('submit', handleReportWizardSubmit);
