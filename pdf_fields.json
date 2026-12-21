@@ -1763,5 +1763,104 @@
     "w": 13.0,
     "h": 13.0,
     "type": "checkbox"
+  },
+  {
+    "name": "b10_elab_nombre",
+    "page": 8,
+    "x": 165.0,
+    "y": 366.5,
+    "w": 128.0,
+    "h": 15.0,
+    "type": "text"
+  },
+  {
+    "name": "b10_elab_dni",
+    "page": 8,
+    "x": 91.0,
+    "y": 350.5,
+    "w": 202.0,
+    "h": 15.0,
+    "type": "text"
+  },
+  {
+    "name": "b10_elab_fecha",
+    "page": 8,
+    "x": 102.0,
+    "y": 334.5,
+    "w": 191.0,
+    "h": 15.0,
+    "type": "text"
+  },
+  {
+    "name": "b10_elab_firma",
+    "page": 8,
+    "x": 67.0,
+    "y": 246.0,
+    "w": 226.0,
+    "h": 70.0,
+    "type": "multiline"
+  },
+  {
+    "name": "b10_rev_nombre",
+    "page": 8,
+    "x": 406.0,
+    "y": 366.5,
+    "w": 128.0,
+    "h": 15.0,
+    "type": "text"
+  },
+  {
+    "name": "b10_rev_cargo",
+    "page": 8,
+    "x": 343.0,
+    "y": 350.5,
+    "w": 191.0,
+    "h": 15.0,
+    "type": "text"
+  },
+  {
+    "name": "b10_rev_fecha",
+    "page": 8,
+    "x": 343.0,
+    "y": 334.5,
+    "w": 191.0,
+    "h": 15.0,
+    "type": "text"
+  },
+  {
+    "name": "b10_rev_firma",
+    "page": 8,
+    "x": 308.0,
+    "y": 246.0,
+    "w": 226.0,
+    "h": 70.0,
+    "type": "multiline"
+  },
+  {
+    "name": "b10_conf_responsable",
+    "page": 8,
+    "x": 316.0,
+    "y": 181.5,
+    "w": 218.0,
+    "h": 15.0,
+    "type": "text"
+  },
+  {
+    "name": "b10_conf_fecha",
+    "page": 8,
+    "x": 241.0,
+    "y": 165.5,
+    "w": 293.0,
+    "h": 15.0,
+    "type": "text"
+  },
+  {
+    "name": "b10_conf_firma",
+    "page": 8,
+    "x": 67.0,
+    "y": 90.0,
+    "w": 467.0,
+    "h": 58.0,
+    "type": "multiline"
   }
 ]

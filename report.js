@@ -199,38 +199,41 @@ function sanitizeWinAnsi(str) {
     .replace(/[^\x20-\x7E\xA0-\xFF\u20AC\n]/g, '');
 }
 
+function wrapTextLines(text, font, fontSize, maxW) {
+  const lines = [];
+  for (const para of text.split('\n')) {
+    if (!para.trim()) {
+      lines.push('');
+      continue;
+    }
+    const words = para.split(/\s+/);
+    let cur = '';
+    for (const w of words) {
+      const test = cur ? `${cur} ${w}` : w;
+      if (font.widthOfTextAtSize(test, fontSize) <= maxW) {
+        cur = test;
+      } else {
+        if (cur) lines.push(cur);
+        cur = w;
+      }
+    }
+    if (cur) lines.push(cur);
+  }
+  return lines;
+}
+
 function computeFitFontSize(text, font, width, height, isMultiline) {
   if (!text) return isMultiline ? 8.2 : 8.5;
   const maxW = Math.max(20, width - 4);
   const maxH = Math.max(10, height - 2);
-  const candidates = isMultiline ? [8.4, 7.8, 7.2, 6.6, 6.0] : [8.6, 8.0, 7.4, 6.8, 6.2, 5.8];
+  const candidates = isMultiline ? [8.5, 8.0, 7.5, 7.0, 6.5, 6.0] : [8.6, 8.0, 7.4, 6.8, 6.2, 5.8];
 
   for (const sz of candidates) {
     if (!isMultiline) {
       if (font.widthOfTextAtSize(text, sz) <= maxW) return sz;
     } else {
-      let totalLines = 0;
-      const paragraphs = text.split('\n');
-      for (const para of paragraphs) {
-        if (!para.trim()) {
-          totalLines += 1;
-          continue;
-        }
-        const words = para.split(/\s+/);
-        let cur = '';
-        let lines = 1;
-        for (const w of words) {
-          const test = cur ? `${cur} ${w}` : w;
-          if (font.widthOfTextAtSize(test, sz) <= maxW) {
-            cur = test;
-          } else {
-            if (cur) lines += 1;
-            cur = w;
-          }
-        }
-        totalLines += lines;
-      }
-      if (totalLines * (sz * 1.24) <= maxH) return sz;
+      const lines = wrapTextLines(text, font, sz, maxW);
+      if (lines.length * (sz * 1.24) <= maxH) return sz;
     }
   }
   return candidates[candidates.length - 1];
@@ -238,12 +241,12 @@ function computeFitFontSize(text, font, width, height, isMultiline) {
 
 export async function generateInterventionPdf({ intervention, distributions, reportData = {} }) {
   if (typeof window.PDFLib === 'undefined') {
-    throw new Error('No se pudo cargar la librería pdf-lib para generar el PDF editable.');
+    throw new Error('No se pudo cargar la librería pdf-lib para generar el PDF.');
   }
 
   const [pdfRes, fieldsRes] = await Promise.all([
-    fetch('./plantilla_informe.pdf?v=1.5.1'),
-    fetch('./pdf_fields.json?v=1.5.1'),
+    fetch('./plantilla_informe.pdf?v=1.6.0'),
+    fetch('./pdf_fields.json?v=1.6.0'),
   ]);
 
   if (!pdfRes.ok || !fieldsRes.ok) {
@@ -461,36 +464,20 @@ export async function generateInterventionPdf({ intervention, distributions, rep
     checkboxValues[`b9_chk_${docItem.idx}`] = Boolean(bloque9[docItem.idx]);
   }
 
-  // Crear los 196 campos AcroForm interactivos (transparentes, sin tapar bordes ni fondos)
-  const chkBg = rgb(1.0, 1.0, 1.0);
-  const chkBorder = rgb(0.45, 0.49, 0.56);
+  // Bloques 1-9: se estampan fijos (NO editables) directamente en la página.
+  // Bloque 10 (b10_*): ÚNICOS campos AcroForm interactivos editables del PDF.
   const textColor = rgb(0.07, 0.09, 0.15);
   const whiteColor = rgb(1.0, 1.0, 1.0);
-  const boldFields = [];
+  const checkColor = rgb(0.11, 0.15, 0.25);
 
   for (const f of fieldDefs) {
     const page = pages[f.page];
     if (!page) continue;
 
-    if (f.type === 'checkbox') {
-      const cb = form.createCheckBox(f.name);
-      cb.addToPage(page, {
-        x: f.x,
-        y: f.y,
-        width: f.w,
-        height: f.h,
-        backgroundColor: chkBg,
-        borderColor: chkBorder,
-        borderWidth: 0.8,
-        textColor,
-      });
-      if (checkboxValues[f.name]) {
-        cb.check();
-      }
-    } else {
+    // ── BLOQUE 10: ÚNICOS CAMPOS EDITABLES ──
+    if (f.name.startsWith('b10_')) {
       const tf = form.createTextField(f.name);
-      const isMulti = f.type === 'multiline';
-      if (isMulti) {
+      if (f.type === 'multiline') {
         tf.enableMultiline();
       }
       tf.addToPage(page, {
@@ -499,7 +486,7 @@ export async function generateInterventionPdf({ intervention, distributions, rep
         width: f.w,
         height: f.h,
         borderWidth: 0,
-        textColor: f.invert ? whiteColor : textColor,
+        textColor,
       });
       // Hacer el campo 100% transparente (pdf-lib pone blanco por defecto en /MK /BG)
       for (const widget of tf.acroField.getWidgets()) {
@@ -509,24 +496,74 @@ export async function generateInterventionPdf({ intervention, distributions, rep
           mk.delete(PDFName.of('BC'));
         }
       }
-      const rawVal = textValues[f.name];
-      const cleanVal = rawVal !== undefined && rawVal !== '' ? sanitizeWinAnsi(rawVal) : '';
-      const useFont = f.invert ? boldFont : font;
-      const fitSize = computeFitFontSize(cleanVal, useFont, f.w, f.h, isMulti);
-      tf.setFontSize(fitSize);
-      if (cleanVal) {
-        tf.setText(cleanVal);
+      tf.setFontSize(8.8);
+      continue;
+    }
+
+    // ── BLOQUES 1 A 9: ESTAMPADO FIJO (NO EDITABLE) ──
+    if (f.type === 'checkbox') {
+      if (checkboxValues[f.name]) {
+        // Dibujar una marca de verificación (✓) nítida dentro del recuadro ☐ original
+        const x0 = f.x + f.w * 0.20;
+        const y0 = f.y + f.h * 0.48;
+        const x1 = f.x + f.w * 0.43;
+        const y1 = f.y + f.h * 0.22;
+        const x2 = f.x + f.w * 0.84;
+        const y2 = f.y + f.h * 0.78;
+        page.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness: 1.5, color: checkColor });
+        page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: 1.5, color: checkColor });
       }
-      if (f.invert) {
-        boldFields.push(tf);
+      continue;
+    }
+
+    const rawVal = textValues[f.name];
+    const cleanVal = rawVal !== undefined && rawVal !== '' ? sanitizeWinAnsi(rawVal) : '';
+    if (!cleanVal) continue;
+
+    const useFont = f.invert ? boldFont : font;
+    const drawColor = f.invert ? whiteColor : textColor;
+    const isMulti = f.type === 'multiline';
+    const fitSize = computeFitFontSize(cleanVal, useFont, f.w, f.h, isMulti);
+    const lineHeight = fitSize * 1.24;
+
+    if (!isMulti) {
+      // Centrado verticalmente dentro de la celda
+      const baselineY = f.y + (f.h - fitSize * 0.72) / 2;
+      page.drawText(cleanVal, {
+        x: f.x + 1.5,
+        y: baselineY,
+        size: fitSize,
+        font: useFont,
+        color: drawColor,
+      });
+    } else {
+      const lines = wrapTextLines(cleanVal, useFont, fitSize, Math.max(20, f.w - 4));
+      const isBigBox = f.h >= 60;
+      const totalH = lines.length * lineHeight;
+      let startY;
+      if (isBigBox) {
+        // Cajas grandes (4.1, 8.1-8.4): alineadas arriba con margen
+        startY = f.y + f.h - fitSize - 4;
+      } else {
+        // Celdas de tabla (Bloques 2, 3, 4.2, 5, 7): centradas verticalmente
+        startY = f.y + (f.h + totalH) / 2 - fitSize * 0.85;
       }
+      lines.forEach((line, idx) => {
+        const ly = startY - idx * lineHeight;
+        if (ly >= f.y - 1) {
+          page.drawText(line, {
+            x: f.x + 1.5,
+            y: ly,
+            size: fitSize,
+            font: useFont,
+            color: drawColor,
+          });
+        }
+      });
     }
   }
 
   form.updateFieldAppearances(font);
-  for (const btf of boldFields) {
-    btf.updateAppearances(boldFont);
-  }
 
   const outBytes = await pdfDoc.save();
   const blob = new Blob([outBytes], { type: 'application/pdf' });

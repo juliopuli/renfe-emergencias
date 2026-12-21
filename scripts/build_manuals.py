@@ -704,8 +704,8 @@ def build_gestor_manual(version):
     )
     y2 = draw_tip_box(
         ctx, 32 + box_w + 12, info_y, box_w,
-        '2. Bloqueo del informe y descarga ilimitada',
-        'Al generar «AAAA_MM_DD Intervención Renfe <lugar>.pdf» (196 campos editables), queda bloqueado: podrás descargarlo o compartirlo sin modificarlo. Solo Admin/SuperAdmin habilita generar uno nuevo.',
+        '2. Bloqueo del informe y PDF oficial (solo Bloque 10 editable)',
+        'Genera «AAAA_MM_DD Intervención Renfe <lugar>.pdf» con Bloques 1 a 9 fijos (no editables) y solo el Bloque 10 de firmas editable. Queda bloqueado para descarga ilimitada; solo Admin/SuperAdmin habilita uno nuevo.',
         bg=GREEN_BG, border_col=GREEN, title_col=GREEN
     )
 

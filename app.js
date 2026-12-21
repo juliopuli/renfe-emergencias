@@ -1,5 +1,5 @@
-import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.5.1';
-import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.5.1';
+import { APP_VERSION, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=1.6.0';
+import { PERSON_TYPES, PRODUCTS, PERSON_LABELS, PRODUCT_LABELS } from './icons.js?v=1.6.0';
 import {
   BLOQUE1_FIELDS,
   BLOQUE3_HITOS,
@@ -8,7 +8,7 @@ import {
   buildDefaultBloque42,
   extractUniqueOperators,
   generateInterventionPdf,
-} from './report.js?v=1.5.1';
+} from './report.js?v=1.6.0';
 
 // ==================== STORAGE KEYS ====================
 const STORAGE_ACTIVE_INT = 'renfe_active_intervention_v1';
@@ -2209,12 +2209,12 @@ function renderWizardStep() {
   wizardProgressFill.style.width = `${Math.round((step / WIZARD_TOTAL_STEPS) * 100)}%`;
   btnWizardPrev.classList.toggle('hidden', step === 1);
   btnWizardNext.textContent = step === WIZARD_TOTAL_STEPS
-    ? (shouldClose ? 'Cerrar intervención y generar PDF editable' : 'Guardar y generar PDF editable')
+    ? (shouldClose ? 'Cerrar intervención y generar Informe PDF' : 'Guardar y generar Informe PDF')
     : 'Siguiente →';
 
   if (step === 1) {
     wizardTitle.textContent = 'Bloque 1 — Identificación';
-    wizardSubtitle.textContent = 'Todos los campos son opcionales: si dejas alguno vacío aparecerá en blanco editable en el PDF.';
+    wizardSubtitle.textContent = 'Todos los campos son opcionales: si dejas alguno vacío aparecerá en blanco en el PDF.';
     wizardStepBody.innerHTML = `
       <div class="form-grid">
         ${BLOQUE1_FIELDS.map((f) => `
@@ -2438,7 +2438,7 @@ function renderWizardStep() {
     updateKmPreviews();
   } else if (step === 7) {
     wizardTitle.textContent = 'Bloques 8 y 9 — Incidencias y anexos';
-    wizardSubtitle.textContent = 'Último paso (el Bloque 10 de firmas queda editable en blanco en el PDF).';
+    wizardSubtitle.textContent = 'Último paso. El PDF generado será fijo salvo el Bloque 10 (Validaciones y firmas), que quedará editable.';
     const b8 = data.bloque8;
     wizardStepBody.innerHTML = `
       <div class="field">
