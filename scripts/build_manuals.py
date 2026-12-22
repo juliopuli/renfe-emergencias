@@ -624,7 +624,7 @@ def build_gestor_manual(version):
             {
                 'num': 3, 'tx': 0.28, 'ty': 0.60, 'color': PURPLE,
                 'title': 'Interruptor «Mostrar cerradas»',
-                'desc': 'Por defecto solo ves las activas. Actívalo para ver las cerradas, editar sus totales, descargar su PDF bloqueado o generar el informe si se cerró sin él.'
+                'desc': 'Por defecto solo ves las activas. Actívalo para ver las cerradas, editar sus totales, reabrirlas o abrir de nuevo el formulario oficial prerrellenado.'
             },
             {
                 'num': 4, 'tx': 0.26, 'ty': 0.745, 'color': GREEN,
@@ -666,51 +666,36 @@ def build_gestor_manual(version):
     )
     ctx.show_page()
 
-    # PAGE 4: Close Choice + 7-Step Report Wizard (Bloques 1-9) + Locking
-    draw_header_footer(ctx, role_title, 4, total, version)
-    top_y = draw_section_banner(
-        ctx,
-        '4. Cerrar intervención y asistente de Informe PDF (Bloques 1-9)',
-        'Al pulsar «Cerrar intervención» eliges si cerrar el informe ahora o solo cerrar. Una vez generado queda bloqueado.',
-        y=80
+    # PAGE 4: Close & Official Form Prefilled (ee.ifrc.org)
+    build_single_phone_page(
+        ctx, role_title, 4, total, version,
+        '4. Cerrar intervención y Formulario oficial',
+        'Al cerrar verás el resumen de datos y un botón que abre el formulario oficial de Cruz Roja ya prerrellenado.',
+        '07_close_b1.png',
+        [
+            {
+                'num': 1, 'tx': 0.50, 'ty': 0.34, 'color': PURPLE,
+                'title': 'Datos que se rellenan solos',
+                'desc': 'Tu nombre (quien cumplimenta), fecha de incidencia, provincia y número de intervinientes pasan automáticamente al formulario.'
+            },
+            {
+                'num': 2, 'tx': 0.50, 'ty': 0.52, 'color': GREEN,
+                'title': 'Materiales entregados (Sección 3)',
+                'desc': 'Mantas polares, mantas isotérmicas, agua, barritas y toallitas se prerrellenan automáticamente (ajusta litros de agua si procede).'
+            },
+            {
+                'num': 3, 'tx': 0.50, 'ty': 0.78, 'color': RED,
+                'title': 'Equipo con copia rápida',
+                'desc': 'El 1.er interviniente se rellena solo en el formulario. Para el 2.º en adelante pulsa «Copiar» junto a cada nombre y pégalo en la Sección 2.'
+            },
+            {
+                'num': 4, 'tx': 0.50, 'ty': 0.90, 'color': PURPLE,
+                'title': 'Cerrar y abrir formulario oficial',
+                'desc': 'Cierra la intervención y abre ee.ifrc.org prerrellenado para completar el resto, adjuntar justificantes y pulsar «Enviar». También puedes «Solo cerrar».'
+            },
+        ],
+        show_qr=True
     )
-
-    p_w = 186
-    p1_x = 58
-    p2_x = PAGE_W - 58 - p_w
-    p_y = top_y + 16
-
-    # Labels above each phone
-    draw_badge(ctx, p1_x + 12, p_y - 10, 1, color=PURPLE)
-    draw_wrapped(ctx, 'Paso 1/7: Bloque 1', p1_x + 28, p_y - 6, p_w - 28, 12, color=PURPLE, size=10.0, bold=True)
-    draw_badge(ctx, p2_x + 12, p_y - 10, 4, color=RED)
-    draw_wrapped(ctx, 'Paso 4/7: Bloque 4', p2_x + 28, p_y - 6, p_w - 28, 12, color=RED, size=10.0, bold=True)
-
-    _, ph = draw_phone_screenshot(ctx, '07_close_b1.png', p1_x, p_y + 6, p_w)
-    draw_phone_screenshot(ctx, '08_close_b42.png', p2_x, p_y + 6, p_w)
-
-    # Big arrow between phone 1 and phone 2
-    mid_y = p_y + 6 + ph * 0.48
-    draw_arrow(ctx, p1_x + p_w + 8, mid_y, p2_x - 8, mid_y, color=GREEN)
-
-    # Explanation cards below the two phones
-    info_y = p_y + ph + 16
-    box_w = (PAGE_W - 64 - 12) / 2
-    y1 = draw_tip_box(
-        ctx, 32, info_y, box_w,
-        '1. Decisión al cerrar y 7 pasos (Bloques 1-9)',
-        'El sistema pregunta si quieres cerrar el informe. Con «No» solo cierra la intervención. Con «Sí» completas 7 pasos (Bloques 1 a 9, sin Bloque 10); tiempos, km, costes y totales se calculan solos.',
-        bg=PURPLE_LIGHT, border_col=PURPLE, title_col=PURPLE
-    )
-    y2 = draw_tip_box(
-        ctx, 32 + box_w + 12, info_y, box_w,
-        '2. Bloqueo del informe y PDF oficial (solo Bloque 10 editable)',
-        'Genera «AAAA_MM_DD Intervención Renfe <lugar>.pdf» con Bloques 1 a 9 fijos (no editables) y solo el Bloque 10 de firmas editable. Queda bloqueado para descarga ilimitada; solo Admin/SuperAdmin habilita uno nuevo.',
-        bg=GREEN_BG, border_col=GREEN, title_col=GREEN
-    )
-
-    draw_qr_card(ctx, 32, max(y1, y2) + 12, PAGE_W - 64, qr_size=82)
-
     ctx.show_page()
     surf.finish()
     print('Generated:', out_path)
@@ -747,8 +732,8 @@ def build_admin_manual(version):
             },
             {
                 'num': 4, 'tx': 0.70, 'ty': 0.725, 'color': PURPLE,
-                'title': 'Cierre, bloqueo y «Permitir nuevo informe»',
-                'desc': 'Cierra con o sin informe (Bloques 1-9) y edita totales en cerradas. Solo Admin y SuperAdmin ven «Permitir nuevo informe» para desbloquear un informe ya generado.'
+                'title': 'Cierre, totales y Formulario oficial',
+                'desc': 'Al cerrar abre el resumen y el formulario oficial (ee.ifrc.org) prerrellenado. En cerradas puedes editar totales y volver a abrir el formulario.'
             },
         ],
         tip={

@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png?v=10" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=10" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg?v=10" />
-  <link rel="stylesheet" href="./styles.css?v=1.7.0" />
+  <link rel="stylesheet" href="./styles.css?v=2.0.0" />
 </head>
 <body>
   <div id="app">
@@ -75,7 +75,7 @@
               Continuar al PIN →
             </button>
           </form>
-          <p id="app-version-tag" class="version-tag">v1.7.0</p>
+          <p id="app-version-tag" class="version-tag">v2.0.0</p>
         </main>
       </div>
     </section>
@@ -459,57 +459,28 @@
       </div>
     </div>
 
-    <!-- ==================== MODAL: CLOSE CHOICE (WITH OR WITHOUT REPORT) ==================== -->
-    <div id="close-choice-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="close-choice-title">
-      <div class="modal-sheet" style="max-width:440px;">
-        <header class="modal-header">
-          <div>
-            <span id="close-choice-badge" class="pin-mini-badge">PIN ----</span>
-            <h2 id="close-choice-title">¿Quieres cerrar el informe?</h2>
-          </div>
-          <button id="btn-cancel-close-choice" class="btn-ghost-sm" type="button">✕ Cancelar</button>
-        </header>
-        <div class="modal-body">
-          <p style="margin:0;font-size:0.9rem;color:var(--text-muted);">
-            Si eliges <strong>Sí</strong>, cumplimentarás los bloques del informe (Bloques 1 al 9) y se generará el PDF editable bloqueado. Si eliges <strong>No</strong>, solo se cerrará la intervención y podrás generar el informe más tarde.
-          </p>
-          <div id="close-choice-error" class="inline-error hidden" role="alert"></div>
-          <div class="stack-md">
-            <button id="btn-close-with-report" type="button" class="btn-primary btn-lg">
-              📝 Sí, cumplimentar informe
-            </button>
-            <button id="btn-close-without-report" type="button" class="btn-secondary" style="padding:14px 18px;font-size:0.96rem;">
-              🔒 No, solo cerrar intervención
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ==================== MODAL: 7-STEP REPORT WIZARD (BLOQUES 1-9) ==================== -->
-    <div id="report-wizard-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wizard-title">
+    <!-- ==================== MODAL: FORMULARIO OFICIAL CRUZ ROJA (ENKETO) ==================== -->
+    <div id="official-form-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="official-form-title">
       <div class="modal-sheet">
         <header class="modal-header">
           <div>
-            <span id="wizard-badge" class="pin-mini-badge">Paso 1 de 7</span>
-            <h2 id="wizard-title">Informe de Intervención</h2>
+            <span id="official-form-badge" class="pin-mini-badge">PIN ----</span>
+            <h2 id="official-form-title">Formulario oficial de cierre</h2>
           </div>
-          <button id="btn-cancel-wizard" class="btn-ghost-sm" type="button">✕ Cancelar</button>
+          <button id="btn-close-official-form" class="btn-ghost-sm" type="button">✕ Cerrar</button>
         </header>
-        <div class="wizard-progress-bar" aria-hidden="true">
-          <div id="wizard-progress-fill" class="wizard-progress-fill" style="width:14%;"></div>
-        </div>
-        <form id="report-wizard-form" class="modal-body">
-          <p id="wizard-subtitle" style="margin:0;font-size:0.84rem;color:var(--text-muted);"></p>
-          <div id="wizard-step-body" class="stack-md"></div>
-          <div id="wizard-error" class="inline-error hidden" role="alert"></div>
-          <div class="b42-actions-row">
-            <button id="btn-wizard-prev" type="button" class="btn-secondary hidden">← Anterior</button>
-            <button id="btn-wizard-next" type="submit" class="btn-primary btn-lg" style="flex:1;">
-              Siguiente →
+        <div class="modal-body">
+          <div id="official-form-body" class="stack-md"></div>
+          <div id="official-form-error" class="inline-error hidden" role="alert"></div>
+          <div class="stack-md" style="margin-top:4px;">
+            <button id="btn-official-form-primary" type="button" class="btn-primary btn-lg">
+              📋 Abrir formulario oficial prerrellenado ↗
+            </button>
+            <button id="btn-official-form-close-only" type="button" class="btn-secondary hidden" style="padding:13px 16px;font-size:0.94rem;">
+              🔒 Solo cerrar intervención (enviar formulario más tarde)
             </button>
           </div>
-        </form>
+        </div>
       </div>
     </div>
 
@@ -697,7 +668,6 @@
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <script src="./vendor/pdf-lib.min.js?v=1.7.0"></script>
-  <script type="module" src="./app.js?v=1.7.0"></script>
+  <script type="module" src="./app.js?v=2.0.0"></script>
 </body>
 </html>
